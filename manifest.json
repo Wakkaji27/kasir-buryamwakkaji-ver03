@@ -4,9 +4,9 @@
   "description": "Aplikasi Kasir POS & Struk Thermal 58mm Bubur Ayam Wak Kaji",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#f8fafc",
+  "background_color": "#f1f5f9",
   "theme_color": "#d97706",
-  "orientation": "portrait-primary",
+  "orientation": "portrait",
   "icons": [
     {
       "src": "https://cdn-icons-png.flaticon.com/512/3081/3081986.png",
