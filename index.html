@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kasir Thermal 58mm - Bubur Ayam Wak Kaji</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#d97706">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- NAVBAR / HEADER -->
+  <header class="app-header no-print">
+    <div class="brand">
+      <h1>🍲 Bubur Ayam Wak Kaji</h1>
+      <span>Sistem Kasir Thermal 58mm</span>
+    </div>
+    <nav class="nav-tabs">
+      <button class="tab-btn active" data-tab="tab-kasir">🛒 Kasir POS</button>
+      <button class="tab-btn" data-tab="tab-riwayat">📋 Riwayat</button>
+      <button class="tab-btn" data-tab="tab-kelola">🔐 Menu & Staff</button>
+    </nav>
+  </header>
+
+  <!-- LOADING OVERLAY -->
+  <div id="loader" class="loader-overlay hidden no-print">
+    <div class="spinner"></div>
+    <p id="loader-text">Memuat data...</p>
+  </div>
+
+  <!-- MAIN CONTENT -->
+  <main class="container no-print">
+    
+    <!-- TAB 1: KASIR POS -->
+    <section id="tab-kasir" class="tab-content active">
+      <div class="pos-grid">
+        
+        <!-- KOLOM KIRI: DAFTAR MENU -->
+        <div class="card">
+          <div class="card-header">
+            <h2>Daftar Menu</h2>
+            <div class="header-actions">
+              <button id="btn-quick-add-menu" class="btn-sm btn-primary">+ Menu</button>
+              <button id="btn-refresh-menu" class="btn-sm btn-outline">↻ Refresh</button>
+            </div>
+          </div>
+          <input type="text" id="search-menu" class="input-field" placeholder="Cari menu bubur / sate / minuman...">
+          <div id="menu-list" class="menu-grid">
+            <!-- Item menu dirender lewat app.js -->
+          </div>
+        </div>
+
+        <!-- KOLOM KANAN: KERANJANG & CHECKOUT -->
+        <div class="card">
+          <div class="card-header">
+            <h2>Detail Pesanan</h2>
+            <button id="btn-clear-cart" class="btn-sm btn-danger-outline">Kosongkan</button>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="input-admin">Staff Kasir (Admin / Manajer) *</label>
+              <input type="text" id="input-admin" list="staff-datalist" class="input-field" placeholder="Pilih / ketik nama staff" required>
+              <datalist id="staff-datalist"></datalist>
+            </div>
+            <div class="form-group">
+              <label for="input-type">Tipe Order</label>
+              <select id="input-type" class="input-field">
+                <option value="Offline">Offline (Dine-in / Takeaway)</option>
+                <option value="GoFood">GoFood</option>
+                <option value="GrabFood">GrabFood</option>
+                <option value="ShopeeFood">ShopeeFood</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="input-tanggal">Tanggal</label>
+              <input type="date" id="input-tanggal" class="input-field">
+            </div>
+            <div class="form-group">
+              <label for="input-jam">Jam</label>
+              <input type="time" id="input-jam" class="input-field">
+            </div>
+          </div>
+
+          <!-- LIST KERANJANG -->
+          <div id="cart-items" class="cart-container">
+            <p class="empty-msg">Belum ada menu dipilih.</p>
+          </div>
+
+          <!-- TOTAL & PEMBAYARAN -->
+          <div class="summary-box">
+            <div class="summary-line">
+              <span>Total Tagihan:</span>
+              <strong id="cart-total">Rp 0</strong>
+            </div>
+            <div class="form-group" style="margin-top: 10px;">
+              <label for="input-bayar">Uang Tunai / Bayar (Rp)</label>
+              <input type="number" id="input-bayar" class="input-field" placeholder="0">
+            </div>
+            <div class="summary-line">
+              <span>Kembalian:</span>
+              <strong id="cart-kembali" class="text-success">Rp 0</strong>
+            </div>
+          </div>
+
+          <div class="action-buttons">
+            <button id="btn-simpan-cetak" class="btn-primary btn-block">💾 Simpan & Cetak Struk</button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- TAB 2: RIWAYAT TRANSAKSI (CRUD) -->
+    <section id="tab-riwayat" class="tab-content">
+      <div class="card">
+        <div class="card-header">
+          <h2>Riwayat Transaksi</h2>
+          <div class="header-actions">
+            <input type="text" id="search-transaksi" class="input-field" placeholder="Cari Order ID / Menu / Admin...">
+            <button id="btn-refresh-transaksi" class="btn-sm btn-primary">↻ Muat Ulang</button>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Order ID</th>
+                <th>Waktu</th>
+                <th>Menu</th>
+                <th>Harga</th>
+                <th>Qty</th>
+                <th>Total</th>
+                <th>Note</th>
+                <th>Type</th>
+                <th>Admin</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="transaksi-tbody">
+              <!-- Data transaksi dirender lewat app.js -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: KELOLA MENU & REGISTRASI STAFF -->
+    <section id="tab-kelola" class="tab-content">
+      <div class="pos-grid">
+        
+        <!-- PANEL KELOLA MENU -->
+        <div class="card">
+          <div class="card-header">
+            <h2>🍲 Kelola Daftar Menu</h2>
+          </div>
+          <form id="form-tambah-menu" class="box-panel">
+            <div class="form-row">
+              <div class="form-group">
+                <label>Nama Menu Baru *</label>
+                <input type="text" id="new-menu-name" class="input-field" placeholder="Contoh: Bubur Ayam Spesial" required>
+              </div>
+              <div class="form-group">
+                <label>Harga (Rp) *</label>
+                <input type="number" id="new-menu-price" class="input-field" min="500" placeholder="15000" required>
+              </div>
+            </div>
+            <button type="submit" class="btn-primary btn-block">🔒 Tambah Menu (Butuh PIN Manajer)</button>
+          </form>
+
+          <div class="table-responsive" style="margin-top: 16px; max-height: 45vh; overflow-y: auto;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Nama Menu</th>
+                  <th>Harga</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="manage-menu-tbody">
+                <!-- List menu untuk dihapus -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- PANEL REGISTRASI STAFF -->
+        <div class="card">
+          <div class="card-header">
+            <h2>👤 Registrasi Staff (Manajer & Admin)</h2>
+          </div>
+          <form id="form-register-staff" class="box-panel">
+            <div class="form-group" style="margin-bottom: 10px;">
+              <label>Nama Staff / User ID *</label>
+              <input type="text" id="reg-staff-nama" class="input-field" placeholder="Contoh: Budi / KASIR01" required>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Jabatan / Role *</label>
+                <select id="reg-staff-role" class="input-field">
+                  <option value="Admin">Admin (Kasir)</option>
+                  <option value="Manajer">Manajer (Otorisasi Penuh)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Password / PIN (6 Digit Angka) *</label>
+                <input type="password" id="reg-staff-pass" class="input-field" maxlength="6" pattern="\d{6}" inputmode="numeric" placeholder="******" required>
+              </div>
+            </div>
+            <button type="submit" class="btn-primary btn-block">➕ Daftarkan Staff</button>
+          </form>
+
+          <div class="table-responsive" style="margin-top: 16px; max-height: 45vh; overflow-y: auto;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Nama Staff</th>
+                  <th>Role</th>
+                </tr>
+              </thead>
+              <tbody id="staff-tbody">
+                <!-- Daftar staff terdaftar -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL EDIT TRANSAKSI -->
+  <div id="modal-edit" class="modal hidden no-print">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Edit Item Transaksi</h3>
+        <button id="btn-close-modal" class="close-btn">&times;</button>
+      </div>
+      <form id="form-edit">
+        <input type="hidden" id="edit-rowNumber">
+        <div class="form-row">
+          <div class="form-group">
+            <label>Order ID</label>
+            <input type="text" id="edit-orderId" class="input-field" readonly>
+          </div>
+          <div class="form-group">
+            <label>Admin</label>
+            <input type="text" id="edit-admin" class="input-field" required>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Tanggal</label>
+            <input type="date" id="edit-tanggal" class="input-field" required>
+          </div>
+          <div class="form-group">
+            <label>Jam</label>
+            <input type="time" id="edit-jam" class="input-field" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Menu</label>
+          <input type="text" id="edit-menu" class="input-field" required>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Harga (Rp)</label>
+            <input type="number" id="edit-harga" class="input-field" required>
+          </div>
+          <div class="form-group">
+            <label>Jumlah</label>
+            <input type="number" id="edit-jumlah" class="input-field" min="1" required>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Tipe</label>
+            <select id="edit-type" class="input-field">
+              <option value="Offline">Offline</option>
+              <option value="GoFood">GoFood</option>
+              <option value="GrabFood">GrabFood</option>
+              <option value="ShopeeFood">ShopeeFood</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Catatan (Note)</label>
+            <input type="text" id="edit-note" class="input-field">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="btn-cancel-edit" class="btn-outline">Batal</button>
+          <button type="submit" class="btn-primary">🔒 Simpan (PIN Manajer)</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL OTORISASI PASSWORD MANAJER (6 DIGIT) -->
+  <div id="modal-manager-pin" class="modal hidden no-print">
+    <div class="modal-content" style="max-width: 360px; text-align: center;">
+      <div class="modal-header">
+        <h3>🔐 Otorisasi Manajer</h3>
+        <button type="button" id="btn-close-pin" class="close-btn">&times;</button>
+      </div>
+      <p id="pin-action-desc" style="font-size: 0.9rem; color: var(--muted); margin-bottom: 14px;">
+        Tindakan ini memerlukan persetujuan Manajer. Masukkan 6 digit password Manajer:
+      </p>
+      <form id="form-manager-pin">
+        <input type="password" id="input-manager-pin" class="input-field pin-input" maxlength="6" pattern="\d{6}" inputmode="numeric" placeholder="••••••" required autocomplete="off">
+        <div class="modal-footer" style="justify-content: center; margin-top: 16px;">
+          <button type="button" id="btn-cancel-pin" class="btn-outline">Batal</button>
+          <button type="submit" class="btn-primary">Verifikasi & Lanjutkan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- AREA CETAK THERMAL 58MM -->
+  <div id="thermal-receipt" class="print-only">
+    <div class="receipt-header">
+      <h3>BUBUR AYAM WAK KAJI</h3>
+      <p>Spesialis Bubur Ayam Gurih & Hangat</p>
+      <p>================================</p>
+    </div>
+    <div class="receipt-meta">
+      <div>Order ID : <span id="rec-order-id">#0000</span></div>
+      <div>Waktu    : <span id="rec-datetime">-</span></div>
+      <div>Tipe     : <span id="rec-type">-</span></div>
+      <div>Kasir    : <span id="rec-admin">-</span></div>
+      <p>--------------------------------</p>
+    </div>
+    <div id="rec-items" class="receipt-items"></div>
+    <p>--------------------------------</p>
+    <div class="receipt-total">
+      <div class="rec-line"><span>TOTAL</span><span id="rec-total">Rp 0</span></div>
+      <div class="rec-line"><span>TUNAI</span><span id="rec-bayar">Rp 0</span></div>
+      <div class="rec-line"><span>KEMBALI</span><span id="rec-kembali">Rp 0</span></div>
+    </div>
+    <div class="receipt-footer">
+      <p>================================</p>
+      <p>Terima Kasih Atas Kunjungan Anda</p>
+      <p>Selamat Menikmati!</p>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
