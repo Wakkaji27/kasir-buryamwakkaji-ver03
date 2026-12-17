@@ -1,13 +1,27 @@
 // GANTI DENGAN URL WEB APP GOOGLE APPS SCRIPT ANDA
-const API_URL = 'https://script.google.com/macros/s/AKfycbwM5SwaipBJ7z7JBE8OEYUXIeMYLPpbEhN5aWOY9Z6YSEkfrrs0whjBr4T3D8VmbDf7LA/exec';
+const API_URL = 'script.google.com/macros/s/AKfycbw6JUnvuAMGFkgSzHyfjGoKoyNC6IaMPrWMbMPM5i48NYrbc2le0sxcg0xIzylgnnuUhA/exec';
 
 let menuList = [];
+let isMenuOrderDirty = false;
+let draggedMenuIndex = null;
+
 let cart = [];
 let transaksiList = [];
 let staffList = [];
-
-// State untuk Promise Modal Otorisasi PIN Manajer
 let pinResolveCallback = null;
+
+// ==========================================
+// STATE BLUETOOTH PRINTER (WEB BLUETOOTH)
+// ==========================================
+let btDevice = null;
+let btCharacteristic = null;
+
+const THERMAL_SERVICE_UUIDS = [
+  '000018f0-0000-1000-8000-00805f9b34fb',
+  '0000ff00-0000-1000-8000-00805f9b34fb',
+  'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+  '49535343-fe7d-4ae5-8fa9-9fafd205e455'
+];
 
 document.addEventListener('DOMContentLoaded', () => {
   initDateTime();
@@ -62,24 +76,36 @@ function formatRupiah(num) {
 }
 
 function switchTab(tabId) {
-  document.querySelectorAll('.tab-btn').forEach(b => {
+  // Sinkronkan tombol Desktop & Mobile Bottom Nav
+  document.querySelectorAll('.tab-btn, .bnav-btn').forEach(b => {
     b.classList.toggle('active', b.dataset.tab === tabId);
   });
   document.querySelectorAll('.tab-content').forEach(c => {
     c.classList.toggle('active', c.id === tabId);
   });
+  updateMobileCartBar();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 // ==========================================
 // EVENT LISTENERS
 // ==========================================
 function setupEventListeners() {
-  // Tab Navigation
-  document.querySelectorAll('.tab-btn').forEach(btn => {
+  // Koneksi Bluetooth
+  document.getElementById('btn-connect-bt').addEventListener('click', toggleBluetoothPrinter);
+  document.getElementById('btn-test-print').addEventListener('click', handleTestPrint);
+
+  // Tab Navigation (Desktop & Mobile)
+  document.querySelectorAll('.tab-btn, .bnav-btn').forEach(btn => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
-  // Tombol pintasan "+ Menu" di halaman Kasir
+  // Floating Cart Jump Button (Android)
+  document.getElementById('btn-jump-cart').addEventListener('click', () => {
+    document.getElementById('cart-section').scrollIntoView({ behavior: 'smooth' });
+  });
+
+  // Pintasan "+ Menu"
   document.getElementById('btn-quick-add-menu').addEventListener('click', () => {
     switchTab('tab-kelola');
     document.getElementById('new-menu-name').focus();
@@ -119,8 +145,14 @@ function setupEventListeners() {
   // Simpan & Cetak
   document.getElementById('btn-simpan-cetak').addEventListener('click', handleSimpanOrder);
 
-  // Form Tambah Menu & Registrasi Staff
+  // Kelola Menu: Tambah, Edit, Simpan Urutan
   document.getElementById('form-tambah-menu').addEventListener('submit', handleTambahMenu);
+  document.getElementById('btn-save-menu-order').addEventListener('click', handleSaveMenuOrder);
+  document.getElementById('btn-close-edit-menu').addEventListener('click', closeEditMenuModal);
+  document.getElementById('btn-cancel-edit-menu').addEventListener('click', closeEditMenuModal);
+  document.getElementById('form-edit-menu').addEventListener('submit', handleUpdateMenu);
+
+  // Registrasi Staff
   document.getElementById('form-register-staff').addEventListener('submit', handleRegisterStaff);
 
   // Modal Edit Transaksi
@@ -143,7 +175,191 @@ function setupEventListeners() {
 }
 
 // ==========================================
-// MODAL OTORISASI MANAJER (PROMISE)
+// DRIVER WEB BLUETOOTH THERMAL 58MM (ESC/POS)
+// ==========================================
+function updateBtStatusUI(connected, deviceName = '') {
+  const btn = document.getElementById('btn-connect-bt');
+  const label = document.getElementById('bt-label');
+  if (connected) {
+    btn.classList.remove('disconnected');
+    btn.classList.add('connected');
+    label.textContent = `🖨️ ${deviceName || 'BT Aktif'}`;
+  } else {
+    btn.classList.remove('connected');
+    btn.classList.add('disconnected');
+    label.textContent = '🖨️ Konek BT';
+  }
+}
+
+async function toggleBluetoothPrinter() {
+  if (!navigator.bluetooth) {
+    alert('Browser ini tidak mendukung Web Bluetooth. Gunakan Google Chrome di Android.');
+    return;
+  }
+
+  if (btDevice && btDevice.gatt.connected) {
+    if (confirm(`Putuskan koneksi dari printer "${btDevice.name}"?`)) {
+      btDevice.gatt.disconnect();
+      btCharacteristic = null;
+      updateBtStatusUI(false);
+    }
+    return;
+  }
+
+  try {
+    btDevice = await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: THERMAL_SERVICE_UUIDS
+    });
+
+    btDevice.addEventListener('gattserverdisconnected', () => {
+      btCharacteristic = null;
+      updateBtStatusUI(false);
+    });
+
+    showLoader(`Menghubungkan ke ${btDevice.name || 'Printer'}...`);
+    const server = await btDevice.gatt.connect();
+    const services = await server.getPrimaryServices();
+
+    let foundChar = null;
+    for (const service of services) {
+      const characteristics = await service.getCharacteristics();
+      for (const char of characteristics) {
+        if (char.properties.write || char.properties.writeWithoutResponse) {
+          foundChar = char;
+          break;
+        }
+      }
+      if (foundChar) break;
+    }
+
+    hideLoader();
+
+    if (!foundChar) {
+      alert('Karakteristik cetak tidak ditemukan pada perangkat Bluetooth ini.');
+      btDevice.gatt.disconnect();
+      return;
+    }
+
+    btCharacteristic = foundChar;
+    updateBtStatusUI(true, btDevice.name);
+    alert(`Berhasil terhubung ke printer: ${btDevice.name || 'Printer Thermal'}`);
+  } catch (err) {
+    hideLoader();
+    if (err.name !== 'NotFoundError') {
+      alert('Gagal menghubungkan Bluetooth: ' + err.message);
+    }
+  }
+}
+
+function formatTwoCols(left, right, width = 32) {
+  const l = String(left);
+  const r = String(right);
+  const space = width - l.length - r.length;
+  if (space <= 0) {
+    return l.substring(0, width - r.length - 1) + ' ' + r;
+  }
+  return l + ' '.repeat(space) + r;
+}
+
+function buildEscPosBytes(data) {
+  const encoder = new TextEncoder();
+  const ESC = '\x1B';
+  const GS = '\x1D';
+
+  const INIT = ESC + '@';
+  const ALIGN_CENTER = ESC + 'a\x01';
+  const ALIGN_LEFT = ESC + 'a\x00';
+  const BOLD_ON = ESC + 'E\x01';
+  const BOLD_OFF = ESC + 'E\x00';
+  const DOUBLE_HEIGHT = GS + '!\x01';
+  const NORMAL_SIZE = GS + '!\x00';
+
+  let out = INIT;
+  out += ALIGN_CENTER + BOLD_ON + DOUBLE_HEIGHT;
+  out += 'BUBUR AYAM WAK KAJI\n';
+  out += NORMAL_SIZE + BOLD_OFF;
+  out += 'Spesialis Bubur Ayam Gurih\n';
+  out += '================================\n';
+
+  out += ALIGN_LEFT;
+  out += `Order ID : #${data.orderId}\n`;
+  out += `Waktu    : ${data.tanggal} ${data.jam}\n`;
+  out += `Tipe     : ${data.type}\n`;
+  out += `Kasir    : ${data.admin}\n`;
+  out += '--------------------------------\n';
+
+  data.items.forEach(i => {
+    out += `${i.menu}\n`;
+    const left = `${i.jumlah} x ${Number(i.harga).toLocaleString('id-ID')}`;
+    const right = (i.jumlah * i.harga).toLocaleString('id-ID');
+    out += formatTwoCols(left, right) + '\n';
+    if (i.note) {
+      out += ` * ${i.note}\n`;
+    }
+  });
+
+  out += '--------------------------------\n';
+  out += BOLD_ON;
+  out += formatTwoCols('TOTAL', formatRupiah(data.total)) + '\n';
+  out += BOLD_OFF;
+  out += formatTwoCols('TUNAI', formatRupiah(data.bayar)) + '\n';
+  out += formatTwoCols('KEMBALI', formatRupiah(data.kembali)) + '\n';
+
+  out += ALIGN_CENTER;
+  out += '================================\n';
+  out += 'Terima Kasih Atas Kunjungan Anda\n';
+  out += 'Selamat Menikmati!\n\n\n\n';
+
+  return encoder.encode(out);
+}
+
+async function printViaBluetooth(data) {
+  if (!btCharacteristic || !btDevice || !btDevice.gatt.connected) {
+    return false;
+  }
+
+  try {
+    const bytes = buildEscPosBytes(data);
+    const chunkSize = 100;
+
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      const chunk = bytes.slice(i, i + chunkSize);
+      if (btCharacteristic.properties.writeWithoutResponse) {
+        await btCharacteristic.writeValueWithoutResponse(chunk);
+      } else {
+        await btCharacteristic.writeValue(chunk);
+      }
+      await new Promise(resolve => setTimeout(resolve, 35));
+    }
+    return true;
+  } catch (err) {
+    console.error('Bluetooth print error:', err);
+    alert('Gagal mencetak lewat Bluetooth, beralih ke cetak browser: ' + err.message);
+    return false;
+  }
+}
+
+async function handleTestPrint() {
+  const sampleData = {
+    orderId: 'TEST',
+    tanggal: document.getElementById('input-tanggal').value,
+    jam: document.getElementById('input-jam').value,
+    type: 'Offline',
+    admin: document.getElementById('input-admin').value || 'KASIR',
+    items: [
+      { menu: 'Bubur Ayam Spesial', harga: 15000, jumlah: 1, note: 'Pedas' },
+      { menu: 'Sate Ati Ampela', harga: 3000, jumlah: 2, note: '' }
+    ],
+    total: 21000,
+    bayar: 25000,
+    kembali: 4000
+  };
+  await cetakStrukThermal(sampleData);
+}
+
+// ==========================================
+// MODAL OTORISASI MANAJER
 // ==========================================
 function requestManagerAuthorization(actionDescription) {
   return new Promise((resolve) => {
@@ -176,6 +392,8 @@ async function fetchMenu(withLoader = true) {
     const json = await res.json();
     if (json.status === 'success') {
       menuList = json.data;
+      isMenuOrderDirty = false;
+      document.getElementById('btn-save-menu-order').classList.add('hidden');
       renderMenu(menuList);
       renderManageMenuTable(menuList);
     }
@@ -228,7 +446,7 @@ async function postToGas(payload) {
 }
 
 // ==========================================
-// KELOLA MENU & STAFF (DENGAN OTORISASI)
+// KELOLA MENU (TAMBAH, EDIT NAMA/HARGA, GESER URUTAN, HAPUS)
 // ==========================================
 function renderManageMenuTable(items) {
   const tbody = document.getElementById('manage-menu-tbody');
@@ -237,15 +455,144 @@ function renderManageMenuTable(items) {
     return;
   }
 
-  tbody.innerHTML = items.map(m => `
-    <tr>
-      <td><strong>${m.menu}</strong></td>
-      <td>${formatRupiah(m.harga)}</td>
+  tbody.innerHTML = items.map((m, idx) => `
+    <tr draggable="true"
+        ondragstart="handleMenuDragStart(event, ${idx})"
+        ondragover="handleMenuDragOver(event)"
+        ondrop="handleMenuDrop(event, ${idx})"
+        ondragend="handleMenuDragEnd(event)">
       <td>
-        <button class="btn-del" onclick="handleHapusMenu(${m.rowNumber}, '${m.menu.replace(/'/g, "\\'")}')">🗑️ Hapus</button>
+        <div style="display:flex; align-items:center; gap:3px;">
+          <span class="drag-handle" title="Seret untuk menggeser">☰</span>
+          <button type="button" class="btn-icon btn-order" onclick="moveMenuPosition(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="Geser Naik">⬆️</button>
+          <button type="button" class="btn-icon btn-order" onclick="moveMenuPosition(${idx}, 1)" ${idx === items.length - 1 ? 'disabled' : ''} title="Geser Turun">⬇️</button>
+        </div>
+      </td>
+      <td>
+        <strong>${m.menu}</strong><br>
+        <small style="color: var(--primary-dark); font-weight:600;">${formatRupiah(m.harga)}</small>
+      </td>
+      <td>
+        <div style="display:flex; gap:4px;">
+          <button type="button" class="btn-icon btn-edit" onclick="openEditMenuModal(${idx})" title="Ubah Nama & Harga">✏️</button>
+          <button type="button" class="btn-icon btn-del" onclick="handleHapusMenu(${m.rowNumber}, '${m.menu.replace(/'/g, "\\'")}')" title="Hapus Menu">🗑️</button>
+        </div>
       </td>
     </tr>
   `).join('');
+}
+
+// Geser posisi dengan tombol Naik / Turun
+function moveMenuPosition(index, direction) {
+  const targetIndex = index + direction;
+  if (targetIndex < 0 || targetIndex >= menuList.length) return;
+
+  const temp = menuList[index];
+  menuList[index] = menuList[targetIndex];
+  menuList[targetIndex] = temp;
+
+  markMenuOrderChanged();
+}
+
+// Drag & Drop baris menu
+function handleMenuDragStart(e, index) {
+  draggedMenuIndex = index;
+  e.currentTarget.classList.add('dragging');
+}
+
+function handleMenuDragOver(e) {
+  e.preventDefault();
+}
+
+function handleMenuDrop(e, targetIndex) {
+  e.preventDefault();
+  if (draggedMenuIndex === null || draggedMenuIndex === targetIndex) return;
+
+  const movedItem = menuList.splice(draggedMenuIndex, 1)[0];
+  menuList.splice(targetIndex, 0, movedItem);
+  draggedMenuIndex = null;
+
+  markMenuOrderChanged();
+}
+
+function handleMenuDragEnd(e) {
+  e.currentTarget.classList.remove('dragging');
+}
+
+function markMenuOrderChanged() {
+  isMenuOrderDirty = true;
+  document.getElementById('btn-save-menu-order').classList.remove('hidden');
+  renderManageMenuTable(menuList);
+  renderMenu(menuList);
+}
+
+async function handleSaveMenuOrder() {
+  if (!isMenuOrderDirty) return;
+
+  const managerPin = await requestManagerAuthorization('Simpan Perubahan Urutan Menu');
+  if (!managerPin) return;
+
+  showLoader('Menyimpan urutan menu...');
+  try {
+    const res = await postToGas({
+      action: 'reorderMenu',
+      items: menuList,
+      managerPin
+    });
+    hideLoader();
+    alert(res.message);
+    if (res.status === 'success') {
+      fetchMenu(true);
+    }
+  } catch (err) {
+    hideLoader();
+    alert('Error: ' + err.message);
+  }
+}
+
+// Edit Nama & Harga Menu
+function openEditMenuModal(index) {
+  const item = menuList[index];
+  if (!item) return;
+
+  document.getElementById('edit-menu-rowNumber').value = item.rowNumber;
+  document.getElementById('edit-menu-name').value = item.menu;
+  document.getElementById('edit-menu-price').value = item.harga;
+  document.getElementById('modal-edit-menu').classList.remove('hidden');
+}
+
+function closeEditMenuModal() {
+  document.getElementById('modal-edit-menu').classList.add('hidden');
+}
+
+async function handleUpdateMenu(e) {
+  e.preventDefault();
+  const rowNumber = Number(document.getElementById('edit-menu-rowNumber').value);
+  const newName = document.getElementById('edit-menu-name').value.trim();
+  const newPrice = Number(document.getElementById('edit-menu-price').value);
+
+  if (!newName || newPrice <= 0) return alert('Isi nama menu dan harga yang valid!');
+
+  closeEditMenuModal();
+  const managerPin = await requestManagerAuthorization(`Ubah Menu menjadi "${newName}"`);
+  if (!managerPin) return;
+
+  showLoader('Memperbarui menu...');
+  try {
+    const res = await postToGas({
+      action: 'updateMenu',
+      data: { rowNumber, menu: newName, harga: newPrice },
+      managerPin
+    });
+    hideLoader();
+    alert(res.message);
+    if (res.status === 'success') {
+      fetchMenu(true);
+    }
+  } catch (err) {
+    hideLoader();
+    alert('Error: ' + err.message);
+  }
 }
 
 async function handleTambahMenu(e) {
@@ -299,6 +646,9 @@ async function handleHapusMenu(rowNumber, menuName) {
   }
 }
 
+// ==========================================
+// REGISTRASI STAFF
+// ==========================================
 function renderStaffList(items) {
   const tbody = document.getElementById('staff-tbody');
   const datalist = document.getElementById('staff-datalist');
@@ -332,7 +682,6 @@ async function handleRegisterStaff(e) {
     return alert('Password wajib berupa 6 digit angka!');
   }
 
-  // Jika sudah ada Manajer terdaftar di sistem, minta otorisasi PIN Manajer yang sudah ada
   const hasExistingManager = staffList.some(s => s.role === 'Manajer');
   let managerPin = '';
 
@@ -400,12 +749,30 @@ function updateNote(index, val) {
   cart[index].note = val;
 }
 
+function updateMobileCartBar() {
+  const bar = document.getElementById('mobile-cart-bar');
+  const isKasirTabActive = document.getElementById('tab-kasir').classList.contains('active');
+
+  if (!isKasirTabActive || cart.length === 0) {
+    bar.classList.add('hidden');
+    return;
+  }
+
+  const totalItems = cart.reduce((sum, item) => sum + item.jumlah, 0);
+  const totalPrice = getCartTotal();
+
+  document.getElementById('mcb-count').textContent = `${totalItems} Item Dipilih`;
+  document.getElementById('mcb-total').textContent = formatRupiah(totalPrice);
+  bar.classList.remove('hidden');
+}
+
 function renderCart() {
   const container = document.getElementById('cart-items');
   if (cart.length === 0) {
     container.innerHTML = '<p class="empty-msg">Belum ada menu dipilih.</p>';
     document.getElementById('cart-total').textContent = 'Rp 0';
     updateKembalian();
+    updateMobileCartBar();
     return;
   }
 
@@ -421,9 +788,9 @@ function renderCart() {
         </div>
         <div class="cart-item-controls">
           <button class="qty-btn" onclick="updateQty(${idx}, -1)">-</button>
-          <span>${item.jumlah}</span>
+          <span class="qty-val">${item.jumlah}</span>
           <button class="qty-btn" onclick="updateQty(${idx}, 1)">+</button>
-          <input type="text" class="note-input" placeholder="Catatan (pedas/tanpa bawang)" 
+          <input type="text" class="note-input" placeholder="Catatan..." 
                  value="${item.note}" oninput="updateNote(${idx}, this.value)">
         </div>
       </div>
@@ -432,6 +799,7 @@ function renderCart() {
 
   document.getElementById('cart-total').textContent = formatRupiah(total);
   updateKembalian();
+  updateMobileCartBar();
 }
 
 function getCartTotal() {
@@ -471,7 +839,7 @@ async function handleSimpanOrder() {
     hideLoader();
 
     if (res.status === 'success') {
-      cetakStrukThermal({
+      await cetakStrukThermal({
         orderId: res.orderId,
         tanggal: orderData.tanggal,
         jam: orderData.jam,
@@ -518,9 +886,11 @@ function renderTransaksi(items) {
       <td>${t.type}</td>
       <td>${t.admin}</td>
       <td>
-        <button class="btn-print" title="Cetak Ulang Order" onclick="reprintOrder('${t.orderId}')">🖨️</button>
-        <button class="btn-edit" title="Edit Baris (Butuh PIN Manajer)" onclick="openEditModal(${t.rowNumber})">✏️</button>
-        <button class="btn-del" title="Hapus Baris (Butuh PIN Manajer)" onclick="deleteRow(${t.rowNumber}, '${t.orderId}')">🗑️</button>
+        <div style="display:flex; gap:4px;">
+          <button class="btn-icon btn-print" title="Cetak Ulang" onclick="reprintOrder('${t.orderId}')">🖨️</button>
+          <button class="btn-icon btn-edit" title="Edit (PIN Manajer)" onclick="openEditModal(${t.rowNumber})">✏️</button>
+          <button class="btn-icon btn-del" title="Hapus (PIN Manajer)" onclick="deleteRow(${t.rowNumber}, '${t.orderId}')">🗑️</button>
+        </div>
       </td>
     </tr>
   `).join('');
@@ -596,16 +966,16 @@ async function deleteRow(rowNumber, orderId) {
 }
 
 // ==========================================
-// CETAK THERMAL 58MM
+// CETAK STRUK (BLUETOOTH -> FALLBACK BROWSER)
 // ==========================================
-function reprintOrder(orderId) {
+async function reprintOrder(orderId) {
   const orderItems = transaksiList.filter(t => String(t.orderId) === String(orderId));
   if (orderItems.length === 0) return;
 
   const first = orderItems[0];
   const total = orderItems.reduce((sum, i) => sum + Number(i.total), 0);
 
-  cetakStrukThermal({
+  await cetakStrukThermal({
     orderId: first.orderId,
     tanggal: first.tanggal,
     jam: first.jam,
@@ -618,7 +988,12 @@ function reprintOrder(orderId) {
   });
 }
 
-function cetakStrukThermal(data) {
+async function cetakStrukThermal(data) {
+  if (btCharacteristic && btDevice && btDevice.gatt.connected) {
+    const printedViaBt = await printViaBluetooth(data);
+    if (printedViaBt) return;
+  }
+
   document.getElementById('rec-order-id').textContent = `#${data.orderId}`;
   document.getElementById('rec-datetime').textContent = `${data.tanggal} ${data.jam}`;
   document.getElementById('rec-type').textContent = data.type;
