@@ -10,6 +10,9 @@ let transaksiList = [];
 let staffList = [];
 let pinResolveCallback = null;
 
+// State Metode Pembayaran: 'tunai' | 'nontunai' | 'gabungan'
+let paymentMode = 'tunai';
+
 // ==========================================
 // STATE BLUETOOTH PRINTER (WEB BLUETOOTH)
 // ==========================================
@@ -27,6 +30,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initDateTime();
   loadSavedAdmin();
   setupEventListeners();
+  setPaymentMode('tunai');
   fetchAllInitialData();
 });
 
@@ -76,7 +80,6 @@ function formatRupiah(num) {
 }
 
 function switchTab(tabId) {
-  // Sinkronkan tombol Desktop & Mobile Bottom Nav
   document.querySelectorAll('.tab-btn, .bnav-btn').forEach(b => {
     b.classList.toggle('active', b.dataset.tab === tabId);
   });
@@ -95,12 +98,12 @@ function setupEventListeners() {
   document.getElementById('btn-connect-bt').addEventListener('click', toggleBluetoothPrinter);
   document.getElementById('btn-test-print').addEventListener('click', handleTestPrint);
 
-  // Tab Navigation (Desktop & Mobile)
+  // Tab Navigation
   document.querySelectorAll('.tab-btn, .bnav-btn').forEach(btn => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
-  // Floating Cart Jump Button (Android)
+  // Floating Cart Jump Button
   document.getElementById('btn-jump-cart').addEventListener('click', () => {
     document.getElementById('cart-section').scrollIntoView({ behavior: 'smooth' });
   });
@@ -136,16 +139,36 @@ function setupEventListeners() {
   // Clear Cart
   document.getElementById('btn-clear-cart').addEventListener('click', () => {
     cart = [];
+    document.getElementById('discount-value').value = '';
+    document.getElementById('input-bayar-tunai').value = '';
+    document.getElementById('input-bayar-nontunai').value = '';
     renderCart();
   });
 
-  // Hitung Kembalian
-  document.getElementById('input-bayar').addEventListener('input', updateKembalian);
+  // Diskon Listeners
+  document.getElementById('discount-type').addEventListener('change', updateTotalsAndPayment);
+  document.getElementById('discount-value').addEventListener('input', updateTotalsAndPayment);
+
+  // Metode Pembayaran Listeners
+  document.querySelectorAll('.pay-mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => setPaymentMode(btn.dataset.mode));
+  });
+
+  document.getElementById('btn-uang-pas').addEventListener('click', () => {
+    if (paymentMode !== 'tunai') return;
+    const { grandTotal } = calculateOrderSummary();
+    document.getElementById('input-bayar-tunai').value = grandTotal;
+    updateTotalsAndPayment();
+  });
+
+  document.getElementById('input-bayar-tunai').addEventListener('input', updateTotalsAndPayment);
+  document.getElementById('input-bayar-nontunai').addEventListener('input', updateTotalsAndPayment);
+  document.getElementById('nontunai-channel').addEventListener('change', updateTotalsAndPayment);
 
   // Simpan & Cetak
   document.getElementById('btn-simpan-cetak').addEventListener('click', handleSimpanOrder);
 
-  // Kelola Menu: Tambah, Edit, Simpan Urutan
+  // Kelola Menu
   document.getElementById('form-tambah-menu').addEventListener('submit', handleTambahMenu);
   document.getElementById('btn-save-menu-order').addEventListener('click', handleSaveMenuOrder);
   document.getElementById('btn-close-edit-menu').addEventListener('click', closeEditMenuModal);
@@ -300,10 +323,22 @@ function buildEscPosBytes(data) {
   });
 
   out += '--------------------------------\n';
+  out += formatTwoCols('SUBTOTAL', formatRupiah(data.subtotal)) + '\n';
+  if (data.diskonNominal > 0) {
+    out += formatTwoCols('DISKON', '-' + formatRupiah(data.diskonNominal)) + '\n';
+  }
   out += BOLD_ON;
   out += formatTwoCols('TOTAL', formatRupiah(data.total)) + '\n';
   out += BOLD_OFF;
-  out += formatTwoCols('TUNAI', formatRupiah(data.bayar)) + '\n';
+  out += '--------------------------------\n';
+
+  // Rincian Pembayaran Tunai & Non Tunai
+  if (data.bayarNonTunai > 0) {
+    out += formatTwoCols(`NON TUNAI (${data.channelNonTunai})`, formatRupiah(data.bayarNonTunai)) + '\n';
+  }
+  if (data.bayarTunai > 0 || data.bayarNonTunai === 0) {
+    out += formatTwoCols('TUNAI', formatRupiah(data.bayarTunai)) + '\n';
+  }
   out += formatTwoCols('KEMBALI', formatRupiah(data.kembali)) + '\n';
 
   out += ALIGN_CENTER;
@@ -348,12 +383,16 @@ async function handleTestPrint() {
     type: 'Offline',
     admin: document.getElementById('input-admin').value || 'KASIR',
     items: [
-      { menu: 'Bubur Ayam Spesial', harga: 15000, jumlah: 1, note: 'Pedas' },
-      { menu: 'Sate Ati Ampela', harga: 3000, jumlah: 2, note: '' }
+      { menu: 'Bubur Ayam Spesial', harga: 15000, jumlah: 1, note: 'Pedas, tanpa seledri' },
+      { menu: 'Bubur Ayam Spesial', harga: 15000, jumlah: 1, note: 'Tidak pedas' }
     ],
-    total: 21000,
-    bayar: 25000,
-    kembali: 4000
+    subtotal: 30000,
+    diskonNominal: 3000,
+    total: 27000,
+    channelNonTunai: 'QRIS',
+    bayarNonTunai: 20000,
+    bayarTunai: 10000,
+    kembali: 3000
   };
   await cetakStrukThermal(sampleData);
 }
@@ -383,7 +422,7 @@ function resolvePinModal(pinValue) {
 }
 
 // ==========================================
-// API CALLS (GET & POST)
+// API CALLS
 // ==========================================
 async function fetchMenu(withLoader = true) {
   if (withLoader) showLoader('Memuat daftar menu...');
@@ -446,7 +485,7 @@ async function postToGas(payload) {
 }
 
 // ==========================================
-// KELOLA MENU (TAMBAH, EDIT NAMA/HARGA, GESER URUTAN, HAPUS)
+// KELOLA MENU & STAFF
 // ==========================================
 function renderManageMenuTable(items) {
   const tbody = document.getElementById('manage-menu-tbody');
@@ -464,8 +503,8 @@ function renderManageMenuTable(items) {
       <td>
         <div style="display:flex; align-items:center; gap:3px;">
           <span class="drag-handle" title="Seret untuk menggeser">☰</span>
-          <button type="button" class="btn-icon btn-order" onclick="moveMenuPosition(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="Geser Naik">⬆️</button>
-          <button type="button" class="btn-icon btn-order" onclick="moveMenuPosition(${idx}, 1)" ${idx === items.length - 1 ? 'disabled' : ''} title="Geser Turun">⬇️</button>
+          <button type="button" class="btn-icon btn-order" onclick="moveMenuPosition(${idx}, -1)" ${idx === 0 ? 'disabled' : ''}>⬆️</button>
+          <button type="button" class="btn-icon btn-order" onclick="moveMenuPosition(${idx}, 1)" ${idx === items.length - 1 ? 'disabled' : ''}>⬇️</button>
         </div>
       </td>
       <td>
@@ -474,15 +513,14 @@ function renderManageMenuTable(items) {
       </td>
       <td>
         <div style="display:flex; gap:4px;">
-          <button type="button" class="btn-icon btn-edit" onclick="openEditMenuModal(${idx})" title="Ubah Nama & Harga">✏️</button>
-          <button type="button" class="btn-icon btn-del" onclick="handleHapusMenu(${m.rowNumber}, '${m.menu.replace(/'/g, "\\'")}')" title="Hapus Menu">🗑️</button>
+          <button type="button" class="btn-icon btn-edit" onclick="openEditMenuModal(${idx})">✏️</button>
+          <button type="button" class="btn-icon btn-del" onclick="handleHapusMenu(${m.rowNumber}, '${m.menu.replace(/'/g, "\\'")}')">🗑️</button>
         </div>
       </td>
     </tr>
   `).join('');
 }
 
-// Geser posisi dengan tombol Naik / Turun
 function moveMenuPosition(index, direction) {
   const targetIndex = index + direction;
   if (targetIndex < 0 || targetIndex >= menuList.length) return;
@@ -494,7 +532,6 @@ function moveMenuPosition(index, direction) {
   markMenuOrderChanged();
 }
 
-// Drag & Drop baris menu
 function handleMenuDragStart(e, index) {
   draggedMenuIndex = index;
   e.currentTarget.classList.add('dragging');
@@ -541,16 +578,13 @@ async function handleSaveMenuOrder() {
     });
     hideLoader();
     alert(res.message);
-    if (res.status === 'success') {
-      fetchMenu(true);
-    }
+    if (res.status === 'success') fetchMenu(true);
   } catch (err) {
     hideLoader();
     alert('Error: ' + err.message);
   }
 }
 
-// Edit Nama & Harga Menu
 function openEditMenuModal(index) {
   const item = menuList[index];
   if (!item) return;
@@ -586,9 +620,7 @@ async function handleUpdateMenu(e) {
     });
     hideLoader();
     alert(res.message);
-    if (res.status === 'success') {
-      fetchMenu(true);
-    }
+    if (res.status === 'success') fetchMenu(true);
   } catch (err) {
     hideLoader();
     alert('Error: ' + err.message);
@@ -637,18 +669,13 @@ async function handleHapusMenu(rowNumber, menuName) {
     });
     hideLoader();
     alert(res.message);
-    if (res.status === 'success') {
-      fetchMenu(true);
-    }
+    if (res.status === 'success') fetchMenu(true);
   } catch (err) {
     hideLoader();
     alert('Error: ' + err.message);
   }
 }
 
-// ==========================================
-// REGISTRASI STAFF
-// ==========================================
 function renderStaffList(items) {
   const tbody = document.getElementById('staff-tbody');
   const datalist = document.getElementById('staff-datalist');
@@ -710,7 +737,7 @@ async function handleRegisterStaff(e) {
 }
 
 // ==========================================
-// RENDER & LOGIKA KASIR POS
+// RENDER & LOGIKA KERANJANG (TIAP ITEM TERPISAH + NOTE INDIVIDUAL)
 // ==========================================
 function renderMenu(items) {
   const container = document.getElementById('menu-list');
@@ -727,13 +754,15 @@ function renderMenu(items) {
   `).join('');
 }
 
+// Setiap klik menambah item baris baru agar keterangan bisa berbeda walau menu sama
 function addToCart(menu, harga) {
-  const existing = cart.find(i => i.menu === menu);
-  if (existing) {
-    existing.jumlah += 1;
-  } else {
-    cart.push({ menu, harga, jumlah: 1, note: '' });
-  }
+  cart.push({
+    uid: Date.now() + Math.random(),
+    menu,
+    harga,
+    jumlah: 1,
+    note: ''
+  });
   renderCart();
 }
 
@@ -742,6 +771,11 @@ function updateQty(index, delta) {
   if (cart[index].jumlah <= 0) {
     cart.splice(index, 1);
   }
+  renderCart();
+}
+
+function removeCartItem(index) {
+  cart.splice(index, 1);
   renderCart();
 }
 
@@ -759,10 +793,10 @@ function updateMobileCartBar() {
   }
 
   const totalItems = cart.reduce((sum, item) => sum + item.jumlah, 0);
-  const totalPrice = getCartTotal();
+  const { grandTotal } = calculateOrderSummary();
 
-  document.getElementById('mcb-count').textContent = `${totalItems} Item Dipilih`;
-  document.getElementById('mcb-total').textContent = formatRupiah(totalPrice);
+  document.getElementById('mcb-count').textContent = `${totalItems} Porsi (${cart.length} Baris)`;
+  document.getElementById('mcb-total').textContent = formatRupiah(grandTotal);
   bar.classList.remove('hidden');
 }
 
@@ -770,57 +804,162 @@ function renderCart() {
   const container = document.getElementById('cart-items');
   if (cart.length === 0) {
     container.innerHTML = '<p class="empty-msg">Belum ada menu dipilih.</p>';
-    document.getElementById('cart-total').textContent = 'Rp 0';
-    updateKembalian();
+    updateTotalsAndPayment();
     updateMobileCartBar();
     return;
   }
 
-  let total = 0;
   container.innerHTML = cart.map((item, idx) => {
-    const subtotal = item.harga * item.jumlah;
-    total += subtotal;
+    const lineTotal = item.harga * item.jumlah;
     return `
       <div class="cart-item">
         <div class="cart-item-top">
-          <span>${item.menu}</span>
-          <span>${formatRupiah(subtotal)}</span>
+          <div class="cart-item-title">
+            <span class="item-index-badge">#${idx + 1}</span>
+            <span>${item.menu}</span>
+          </div>
+          <span>${formatRupiah(lineTotal)}</span>
         </div>
         <div class="cart-item-controls">
-          <button class="qty-btn" onclick="updateQty(${idx}, -1)">-</button>
+          <button type="button" class="qty-btn" onclick="updateQty(${idx}, -1)">-</button>
           <span class="qty-val">${item.jumlah}</span>
-          <button class="qty-btn" onclick="updateQty(${idx}, 1)">+</button>
-          <input type="text" class="note-input" placeholder="Catatan..." 
-                 value="${item.note}" oninput="updateNote(${idx}, this.value)">
+          <button type="button" class="qty-btn" onclick="updateQty(${idx}, 1)">+</button>
+          <input type="text" class="note-input" placeholder="Ket. item #${idx + 1} (pedas/tanpa bawang...)" 
+                 value="${item.note.replace(/"/g, '&quot;')}" oninput="updateNote(${idx}, this.value)">
+          <button type="button" class="btn-remove-item" onclick="removeCartItem(${idx})" title="Hapus baris">✕</button>
         </div>
       </div>
     `;
   }).join('');
 
-  document.getElementById('cart-total').textContent = formatRupiah(total);
-  updateKembalian();
+  updateTotalsAndPayment();
   updateMobileCartBar();
 }
 
-function getCartTotal() {
-  return cart.reduce((sum, item) => sum + (item.harga * item.jumlah), 0);
+// ==========================================
+// DISKON & PEMBAYARAN (TUNAI, NON TUNAI, GABUNGAN)
+// ==========================================
+function setPaymentMode(mode) {
+  paymentMode = mode;
+
+  document.querySelectorAll('.pay-mode-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.mode === mode);
+  });
+
+  const tunaiBox = document.getElementById('tunai-fields');
+  const nonTunaiBox = document.getElementById('nontunai-fields');
+  const uangPasBtn = document.getElementById('btn-uang-pas');
+
+  if (mode === 'tunai') {
+    tunaiBox.classList.remove('hidden');
+    nonTunaiBox.classList.add('hidden');
+    uangPasBtn.classList.remove('hidden'); // Uang Pas hanya aktif di Tunai
+    document.getElementById('input-bayar-nontunai').value = '';
+  } else if (mode === 'nontunai') {
+    tunaiBox.classList.add('hidden');
+    nonTunaiBox.classList.remove('hidden');
+    uangPasBtn.classList.add('hidden'); // Tidak berlaku untuk Non Tunai
+    document.getElementById('input-bayar-tunai').value = '';
+  } else if (mode === 'gabungan') {
+    tunaiBox.classList.remove('hidden');
+    nonTunaiBox.classList.remove('hidden');
+    uangPasBtn.classList.add('hidden'); // Tidak berlaku saat digabung Non Tunai
+  }
+
+  updateTotalsAndPayment();
 }
 
-function updateKembalian() {
-  const total = getCartTotal();
-  const bayar = Number(document.getElementById('input-bayar').value) || 0;
-  const kembali = bayar - total;
-  document.getElementById('cart-kembali').textContent = formatRupiah(kembali > 0 ? kembali : 0);
+function calculateOrderSummary() {
+  const subtotal = cart.reduce((sum, item) => sum + (item.harga * item.jumlah), 0);
+  const discType = document.getElementById('discount-type').value;
+  const discRaw = Math.max(0, Number(document.getElementById('discount-value').value) || 0);
+
+  let diskonNominal = 0;
+  if (discType === 'percent') {
+    const pct = Math.min(100, discRaw);
+    diskonNominal = Math.round((subtotal * pct) / 100);
+  } else {
+    diskonNominal = Math.min(subtotal, discRaw);
+  }
+
+  const grandTotal = Math.max(0, subtotal - diskonNominal);
+
+  const bayarTunai = (paymentMode === 'tunai' || paymentMode === 'gabungan')
+    ? Math.max(0, Number(document.getElementById('input-bayar-tunai').value) || 0)
+    : 0;
+
+  const bayarNonTunai = (paymentMode === 'nontunai' || paymentMode === 'gabungan')
+    ? Math.max(0, Number(document.getElementById('input-bayar-nontunai').value) || 0)
+    : 0;
+
+  const totalBayar = bayarTunai + bayarNonTunai;
+  const selisih = totalBayar - grandTotal;
+
+  return {
+    subtotal,
+    diskonNominal,
+    grandTotal,
+    bayarTunai,
+    bayarNonTunai,
+    totalBayar,
+    selisih
+  };
+}
+
+function updateTotalsAndPayment() {
+  const summary = calculateOrderSummary();
+
+  document.getElementById('cart-subtotal').textContent = formatRupiah(summary.subtotal);
+  document.getElementById('cart-discount-amount').textContent = '- ' + formatRupiah(summary.diskonNominal);
+  document.getElementById('cart-total').textContent = formatRupiah(summary.grandTotal);
+
+  const statusLabel = document.getElementById('payment-status-label');
+  const kembaliEl = document.getElementById('cart-kembali');
+
+  if (summary.grandTotal === 0) {
+    statusLabel.textContent = 'Kembalian:';
+    kembaliEl.textContent = 'Rp 0';
+    kembaliEl.className = 'text-success';
+  } else if (summary.selisih < 0) {
+    statusLabel.textContent = 'Kurang Bayar:';
+    kembaliEl.textContent = formatRupiah(Math.abs(summary.selisih));
+    kembaliEl.className = 'text-danger';
+  } else {
+    statusLabel.textContent = 'Kembalian:';
+    kembaliEl.textContent = formatRupiah(summary.selisih);
+    kembaliEl.className = 'text-success';
+  }
+
+  updateMobileCartBar();
 }
 
 async function handleSimpanOrder() {
   const admin = document.getElementById('input-admin').value.trim();
   const type = document.getElementById('input-type').value;
-  const total = getCartTotal();
-  const bayar = Number(document.getElementById('input-bayar').value) || total;
+  const channelNonTunai = document.getElementById('nontunai-channel').value;
+  const summary = calculateOrderSummary();
 
   if (cart.length === 0) return alert('Keranjang pesanan masih kosong!');
   if (!admin) return alert('Silakan pilih / isi Staff Kasir terlebih dahulu!');
+
+  // Validasi nominal pembayaran
+  if (paymentMode === 'nontunai' && summary.bayarNonTunai <= 0) {
+    return alert(`Masukkan nominal pembayaran ${channelNonTunai}!`);
+  }
+  if (paymentMode === 'gabungan' && (summary.bayarNonTunai <= 0 || summary.bayarTunai <= 0)) {
+    return alert('Untuk pembayaran Gabungan, isi nominal Non Tunai dan nominal Tunai!');
+  }
+  if (summary.totalBayar < summary.grandTotal) {
+    return alert(`Pembayaran masih kurang ${formatRupiah(Math.abs(summary.selisih))}!`);
+  }
+
+  // Label metode bayar untuk disimpan ke Google Sheets
+  let metodeBayarLabel = 'Tunai';
+  if (paymentMode === 'nontunai') {
+    metodeBayarLabel = `${channelNonTunai} (${formatRupiah(summary.bayarNonTunai)})`;
+  } else if (paymentMode === 'gabungan') {
+    metodeBayarLabel = `Gabungan: ${channelNonTunai} ${formatRupiah(summary.bayarNonTunai)} + Tunai ${formatRupiah(summary.bayarTunai)}`;
+  }
 
   localStorage.setItem('wakkaji_admin', admin);
   initDateTime();
@@ -830,6 +969,8 @@ async function handleSimpanOrder() {
     tanggal: document.getElementById('input-tanggal').value,
     jam: document.getElementById('input-jam').value,
     type,
+    diskonNominal: summary.diskonNominal,
+    metodeBayar: metodeBayarLabel,
     items: cart
   };
 
@@ -846,13 +987,19 @@ async function handleSimpanOrder() {
         type: orderData.type,
         admin: orderData.admin,
         items: cart,
-        total,
-        bayar,
-        kembali: Math.max(0, bayar - total)
+        subtotal: summary.subtotal,
+        diskonNominal: summary.diskonNominal,
+        total: summary.grandTotal,
+        channelNonTunai,
+        bayarNonTunai: summary.bayarNonTunai,
+        bayarTunai: summary.bayarTunai,
+        kembali: Math.max(0, summary.selisih)
       });
 
       cart = [];
-      document.getElementById('input-bayar').value = '';
+      document.getElementById('discount-value').value = '';
+      document.getElementById('input-bayar-tunai').value = '';
+      document.getElementById('input-bayar-nontunai').value = '';
       renderCart();
       fetchTransaksi(false);
     } else {
@@ -870,7 +1017,7 @@ async function handleSimpanOrder() {
 function renderTransaksi(items) {
   const tbody = document.getElementById('transaksi-tbody');
   if (items.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;">Tidak ada data transaksi.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="12" style="text-align:center;">Tidak ada data transaksi.</td></tr>';
     return;
   }
 
@@ -882,6 +1029,8 @@ function renderTransaksi(items) {
       <td>${formatRupiah(t.harga)}</td>
       <td>${t.jumlah}</td>
       <td><strong>${formatRupiah(t.total)}</strong></td>
+      <td>${t.diskon > 0 ? '-' + formatRupiah(t.diskon) : '-'}</td>
+      <td><small>${t.metodeBayar || 'Tunai'}</small></td>
       <td>${t.note || '-'}</td>
       <td>${t.type}</td>
       <td>${t.admin}</td>
@@ -909,6 +1058,8 @@ function openEditModal(rowNumber) {
   document.getElementById('edit-harga').value = item.harga;
   document.getElementById('edit-jumlah').value = item.jumlah;
   document.getElementById('edit-type').value = item.type;
+  document.getElementById('edit-diskon').value = item.diskon || 0;
+  document.getElementById('edit-metode').value = item.metodeBayar || 'Tunai';
   document.getElementById('edit-note').value = item.note;
 
   document.getElementById('modal-edit').classList.remove('hidden');
@@ -930,6 +1081,8 @@ async function handleUpdateTransaksi(e) {
     harga: document.getElementById('edit-harga').value,
     jumlah: document.getElementById('edit-jumlah').value,
     type: document.getElementById('edit-type').value,
+    diskon: document.getElementById('edit-diskon').value,
+    metodeBayar: document.getElementById('edit-metode').value,
     note: document.getElementById('edit-note').value
   };
 
@@ -973,7 +1126,9 @@ async function reprintOrder(orderId) {
   if (orderItems.length === 0) return;
 
   const first = orderItems[0];
-  const total = orderItems.reduce((sum, i) => sum + Number(i.total), 0);
+  const subtotal = orderItems.reduce((sum, i) => sum + Number(i.total), 0);
+  const diskonNominal = orderItems.reduce((sum, i) => sum + Number(i.diskon || 0), 0);
+  const grandTotal = Math.max(0, subtotal - diskonNominal);
 
   await cetakStrukThermal({
     orderId: first.orderId,
@@ -982,8 +1137,12 @@ async function reprintOrder(orderId) {
     type: first.type,
     admin: first.admin,
     items: orderItems,
-    total,
-    bayar: total,
+    subtotal,
+    diskonNominal,
+    total: grandTotal,
+    channelNonTunai: first.metodeBayar || 'Tunai',
+    bayarNonTunai: 0,
+    bayarTunai: grandTotal,
     kembali: 0
   });
 }
@@ -1011,8 +1170,26 @@ async function cetakStrukThermal(data) {
   `).join('');
 
   document.getElementById('rec-items').innerHTML = itemsHtml;
+  document.getElementById('rec-subtotal').textContent = formatRupiah(data.subtotal);
+
+  const discLine = document.getElementById('rec-discount-line');
+  if (data.diskonNominal > 0) {
+    discLine.style.display = 'flex';
+    document.getElementById('rec-discount').textContent = '- ' + formatRupiah(data.diskonNominal);
+  } else {
+    discLine.style.display = 'none';
+  }
+
   document.getElementById('rec-total').textContent = formatRupiah(data.total);
-  document.getElementById('rec-bayar').textContent = formatRupiah(data.bayar);
+
+  let payHtml = '';
+  if (data.bayarNonTunai > 0) {
+    payHtml += `<div class="rec-line"><span>NON TUNAI (${data.channelNonTunai})</span><span>${formatRupiah(data.bayarNonTunai)}</span></div>`;
+  }
+  if (data.bayarTunai > 0 || data.bayarNonTunai === 0) {
+    payHtml += `<div class="rec-line"><span>TUNAI</span><span>${formatRupiah(data.bayarTunai)}</span></div>`;
+  }
+  document.getElementById('rec-payment-lines').innerHTML = payHtml;
   document.getElementById('rec-kembali').textContent = formatRupiah(data.kembali);
 
   setTimeout(() => {
