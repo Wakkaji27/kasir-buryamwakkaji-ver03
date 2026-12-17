@@ -109,7 +109,7 @@ body {
 
 .pos-grid {
   display: grid;
-  grid-template-columns: 1.15fr 1fr;
+  grid-template-columns: 1.1fr 1fr;
   gap: 16px;
 }
 
@@ -149,7 +149,7 @@ body {
   grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
   gap: 10px;
   margin-top: 12px;
-  max-height: 62vh;
+  max-height: 68vh;
   overflow-y: auto;
 }
 
@@ -175,7 +175,7 @@ body {
 .menu-item h4 { font-size: 0.92rem; margin-bottom: 6px; line-height: 1.25; }
 .menu-item p { color: var(--primary-dark); font-weight: 700; font-size: 0.9rem; }
 
-/* FORMS & INPUTS (Font 16px mencegah auto-zoom di Android/iOS) */
+/* FORMS & INPUTS */
 .form-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -214,7 +214,7 @@ body {
   border-bottom: 1px solid var(--border);
   padding: 10px 0;
   margin: 12px 0;
-  max-height: 290px;
+  max-height: 310px;
   overflow-y: auto;
 }
 
@@ -239,28 +239,44 @@ body {
   align-items: center;
   font-weight: 600;
   font-size: 0.92rem;
+  gap: 8px;
+}
+
+.cart-item-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.item-index-badge {
+  background: #fef3c7;
+  color: #b45309;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
 }
 
 .cart-item-controls {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   margin-top: 8px;
 }
 
 .qty-btn {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border: 1px solid var(--border);
   background: white;
   border-radius: 6px;
   cursor: pointer;
   font-weight: bold;
-  font-size: 1.1rem;
+  font-size: 1.05rem;
 }
 
 .qty-val {
-  min-width: 24px;
+  min-width: 22px;
   text-align: center;
   font-weight: 700;
 }
@@ -271,24 +287,125 @@ body {
   font-size: 14px;
   border: 1px solid var(--border);
   border-radius: 6px;
+  background: white;
+}
+
+.btn-remove-item {
+  background: #fee2e2;
+  color: var(--danger);
+  border: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+/* DISKON & PAYMENT PANEL */
+.payment-panel {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.panel-title {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+
+.discount-row {
+  display: flex;
+  gap: 8px;
+}
+
+.pay-mode-group {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.pay-mode-btn {
+  padding: 9px 6px;
+  border: 1px solid var(--border);
+  background: white;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--muted);
+  cursor: pointer;
+  transition: 0.15s;
+}
+
+.pay-mode-btn.active {
+  background: #fffbeb;
+  border-color: var(--primary);
+  color: var(--primary-dark);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.pay-subbox {
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  margin-top: 8px;
+}
+
+.label-with-action {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.label-with-action label { margin-bottom: 0; }
+
+.btn-uang-pas {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #22c55e;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn-uang-pas:active {
+  background: #bbf7d0;
 }
 
 /* SUMMARY */
 .summary-box {
-  background: #f8fafc;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
   padding: 12px;
-  border-radius: 8px;
-  margin-bottom: 14px;
+  border-radius: 10px;
+  margin-bottom: 12px;
 }
 
 .summary-line {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   font-size: 1rem;
-  margin-top: 6px;
+  margin-top: 4px;
+}
+
+.summary-line.small { font-size: 0.88rem; }
+.summary-line.total-highlight {
+  font-size: 1.12rem;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #fcd34d;
 }
 
 .text-success { color: var(--success); }
+.text-danger { color: var(--danger); }
 
 /* BADGES */
 .badge {
@@ -340,10 +457,10 @@ body {
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
 }
 .data-table th, .data-table td {
-  padding: 10px 8px;
+  padding: 9px 7px;
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: middle;
@@ -367,7 +484,7 @@ tr.dragging {
 
 @media (max-width: 850px) {
   body {
-    padding-bottom: 130px; /* Ruang untuk bottom nav & floating cart */
+    padding-bottom: 130px;
   }
   .desktop-only { display: none !important; }
   .pos-grid { grid-template-columns: 1fr; }
