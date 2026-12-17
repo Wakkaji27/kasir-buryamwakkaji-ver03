@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Kasir Thermal 58mm - Bubur Ayam Wak Kaji</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#d97706">
@@ -14,13 +14,22 @@
   <header class="app-header no-print">
     <div class="brand">
       <h1>🍲 Bubur Ayam Wak Kaji</h1>
-      <span>Sistem Kasir Thermal 58mm</span>
+      <span>Kasir Thermal 58mm</span>
     </div>
-    <nav class="nav-tabs">
-      <button class="tab-btn active" data-tab="tab-kasir">🛒 Kasir POS</button>
-      <button class="tab-btn" data-tab="tab-riwayat">📋 Riwayat</button>
-      <button class="tab-btn" data-tab="tab-kelola">🔐 Menu & Staff</button>
-    </nav>
+
+    <div class="header-right">
+      <button id="btn-connect-bt" class="bt-btn disconnected" title="Hubungkan Printer Thermal Bluetooth">
+        <span id="bt-dot" class="bt-dot"></span>
+        <span id="bt-label">🖨️ Konek BT</span>
+      </button>
+
+      <!-- Desktop Tabs -->
+      <nav class="nav-tabs desktop-only">
+        <button class="tab-btn active" data-tab="tab-kasir">🛒 Kasir POS</button>
+        <button class="tab-btn" data-tab="tab-riwayat">📋 Riwayat</button>
+        <button class="tab-btn" data-tab="tab-kelola">🔐 Menu & Staff</button>
+      </nav>
+    </div>
   </header>
 
   <!-- LOADING OVERLAY -->
@@ -42,32 +51,33 @@
             <h2>Daftar Menu</h2>
             <div class="header-actions">
               <button id="btn-quick-add-menu" class="btn-sm btn-primary">+ Menu</button>
-              <button id="btn-refresh-menu" class="btn-sm btn-outline">↻ Refresh</button>
+              <button id="btn-refresh-menu" class="btn-sm btn-outline">↻</button>
             </div>
           </div>
-          <input type="text" id="search-menu" class="input-field" placeholder="Cari menu bubur / sate / minuman...">
-          <div id="menu-list" class="menu-grid">
-            <!-- Item menu dirender lewat app.js -->
-          </div>
+          <input type="text" id="search-menu" class="input-field" placeholder="🔍 Cari menu bubur / sate / minuman...">
+          <div id="menu-list" class="menu-grid"></div>
         </div>
 
         <!-- KOLOM KANAN: KERANJANG & CHECKOUT -->
-        <div class="card">
+        <div id="cart-section" class="card">
           <div class="card-header">
             <h2>Detail Pesanan</h2>
-            <button id="btn-clear-cart" class="btn-sm btn-danger-outline">Kosongkan</button>
+            <div class="header-actions">
+              <button id="btn-test-print" class="btn-sm btn-outline" title="Tes Cetak Struk">🧾 Tes</button>
+              <button id="btn-clear-cart" class="btn-sm btn-danger-outline">Hapus</button>
+            </div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
-              <label for="input-admin">Staff Kasir (Admin / Manajer) *</label>
-              <input type="text" id="input-admin" list="staff-datalist" class="input-field" placeholder="Pilih / ketik nama staff" required>
+              <label for="input-admin">Staff Kasir *</label>
+              <input type="text" id="input-admin" list="staff-datalist" class="input-field" placeholder="Nama kasir" required>
               <datalist id="staff-datalist"></datalist>
             </div>
             <div class="form-group">
               <label for="input-type">Tipe Order</label>
               <select id="input-type" class="input-field">
-                <option value="Offline">Offline (Dine-in / Takeaway)</option>
+                <option value="Offline">Offline</option>
                 <option value="GoFood">GoFood</option>
                 <option value="GrabFood">GrabFood</option>
                 <option value="ShopeeFood">ShopeeFood</option>
@@ -99,7 +109,7 @@
             </div>
             <div class="form-group" style="margin-top: 10px;">
               <label for="input-bayar">Uang Tunai / Bayar (Rp)</label>
-              <input type="number" id="input-bayar" class="input-field" placeholder="0">
+              <input type="number" id="input-bayar" class="input-field" inputmode="numeric" placeholder="0">
             </div>
             <div class="summary-line">
               <span>Kembalian:</span>
@@ -115,14 +125,14 @@
       </div>
     </section>
 
-    <!-- TAB 2: RIWAYAT TRANSAKSI (CRUD) -->
+    <!-- TAB 2: RIWAYAT TRANSAKSI -->
     <section id="tab-riwayat" class="tab-content">
       <div class="card">
         <div class="card-header">
           <h2>Riwayat Transaksi</h2>
           <div class="header-actions">
-            <input type="text" id="search-transaksi" class="input-field" placeholder="Cari Order ID / Menu / Admin...">
-            <button id="btn-refresh-transaksi" class="btn-sm btn-primary">↻ Muat Ulang</button>
+            <input type="text" id="search-transaksi" class="input-field" placeholder="🔍 Cari ID / Menu...">
+            <button id="btn-refresh-transaksi" class="btn-sm btn-primary">↻</button>
           </div>
         </div>
 
@@ -142,9 +152,7 @@
                 <th>Aksi</th>
               </tr>
             </thead>
-            <tbody id="transaksi-tbody">
-              <!-- Data transaksi dirender lewat app.js -->
-            </tbody>
+            <tbody id="transaksi-tbody"></tbody>
           </table>
         </div>
       </div>
@@ -157,34 +165,36 @@
         <!-- PANEL KELOLA MENU -->
         <div class="card">
           <div class="card-header">
-            <h2>🍲 Kelola Daftar Menu</h2>
+            <h2>🍲 Kelola & Urutan Menu</h2>
+            <button id="btn-save-menu-order" class="btn-sm btn-success hidden">💾 Simpan Urutan</button>
           </div>
+
           <form id="form-tambah-menu" class="box-panel">
             <div class="form-row">
               <div class="form-group">
                 <label>Nama Menu Baru *</label>
-                <input type="text" id="new-menu-name" class="input-field" placeholder="Contoh: Bubur Ayam Spesial" required>
+                <input type="text" id="new-menu-name" class="input-field" placeholder="Bubur Ayam Spesial" required>
               </div>
               <div class="form-group">
                 <label>Harga (Rp) *</label>
-                <input type="number" id="new-menu-price" class="input-field" min="500" placeholder="15000" required>
+                <input type="number" id="new-menu-price" class="input-field" inputmode="numeric" min="500" placeholder="15000" required>
               </div>
             </div>
-            <button type="submit" class="btn-primary btn-block">🔒 Tambah Menu (Butuh PIN Manajer)</button>
+            <button type="submit" class="btn-primary btn-block">🔒 Tambah Menu (PIN Manajer)</button>
           </form>
 
-          <div class="table-responsive" style="margin-top: 16px; max-height: 45vh; overflow-y: auto;">
+          <p class="helper-hint">Gunakan tombol ⬆️/⬇️ atau seret baris untuk mengubah urutan posisi menu.</p>
+
+          <div class="table-responsive" style="margin-top: 8px; max-height: 52vh; overflow-y: auto;">
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Nama Menu</th>
-                  <th>Harga</th>
-                  <th>Aksi</th>
+                  <th style="width: 78px;">Urutan</th>
+                  <th>Menu & Harga</th>
+                  <th style="width: 85px;">Aksi</th>
                 </tr>
               </thead>
-              <tbody id="manage-menu-tbody">
-                <!-- List menu untuk dihapus -->
-              </tbody>
+              <tbody id="manage-menu-tbody"></tbody>
             </table>
           </div>
         </div>
@@ -192,7 +202,7 @@
         <!-- PANEL REGISTRASI STAFF -->
         <div class="card">
           <div class="card-header">
-            <h2>👤 Registrasi Staff (Manajer & Admin)</h2>
+            <h2>👤 Registrasi Staff</h2>
           </div>
           <form id="form-register-staff" class="box-panel">
             <div class="form-group" style="margin-bottom: 10px;">
@@ -204,11 +214,11 @@
                 <label>Jabatan / Role *</label>
                 <select id="reg-staff-role" class="input-field">
                   <option value="Admin">Admin (Kasir)</option>
-                  <option value="Manajer">Manajer (Otorisasi Penuh)</option>
+                  <option value="Manajer">Manajer (Penuh)</option>
                 </select>
               </div>
               <div class="form-group">
-                <label>Password / PIN (6 Digit Angka) *</label>
+                <label>PIN (6 Digit Angka) *</label>
                 <input type="password" id="reg-staff-pass" class="input-field" maxlength="6" pattern="\d{6}" inputmode="numeric" placeholder="******" required>
               </div>
             </div>
@@ -223,9 +233,7 @@
                   <th>Role</th>
                 </tr>
               </thead>
-              <tbody id="staff-tbody">
-                <!-- Daftar staff terdaftar -->
-              </tbody>
+              <tbody id="staff-tbody"></tbody>
             </table>
           </div>
         </div>
@@ -234,6 +242,56 @@
     </section>
 
   </main>
+
+  <!-- FLOATING CART BAR KHUSUS MOBILE ANDROID -->
+  <div id="mobile-cart-bar" class="mobile-cart-bar no-print hidden">
+    <div class="mcb-info">
+      <span id="mcb-count">0 Item</span>
+      <strong id="mcb-total">Rp 0</strong>
+    </div>
+    <button id="btn-jump-cart" class="mcb-btn">Lihat Pesanan ⬇️</button>
+  </div>
+
+  <!-- BOTTOM NAVIGATION BAR KHUSUS MOBILE ANDROID -->
+  <nav class="bottom-nav no-print">
+    <button class="bnav-btn active" data-tab="tab-kasir">
+      <span class="bnav-icon">🛒</span>
+      <span>Kasir</span>
+    </button>
+    <button class="bnav-btn" data-tab="tab-riwayat">
+      <span class="bnav-icon">📋</span>
+      <span>Riwayat</span>
+    </button>
+    <button class="bnav-btn" data-tab="tab-kelola">
+      <span class="bnav-icon">🔐</span>
+      <span>Menu & Staff</span>
+    </button>
+  </nav>
+
+  <!-- MODAL EDIT MENU -->
+  <div id="modal-edit-menu" class="modal hidden no-print">
+    <div class="modal-content" style="max-width: 400px;">
+      <div class="modal-header">
+        <h3>✏️ Ubah Nama & Harga Menu</h3>
+        <button id="btn-close-edit-menu" class="close-btn">&times;</button>
+      </div>
+      <form id="form-edit-menu">
+        <input type="hidden" id="edit-menu-rowNumber">
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label>Nama Menu *</label>
+          <input type="text" id="edit-menu-name" class="input-field" required>
+        </div>
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label>Harga (Rp) *</label>
+          <input type="number" id="edit-menu-price" class="input-field" inputmode="numeric" min="500" required>
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="btn-cancel-edit-menu" class="btn-outline">Batal</button>
+          <button type="submit" class="btn-primary">🔒 Simpan (PIN Manajer)</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- MODAL EDIT TRANSAKSI -->
   <div id="modal-edit" class="modal hidden no-print">
@@ -271,11 +329,11 @@
         <div class="form-row">
           <div class="form-group">
             <label>Harga (Rp)</label>
-            <input type="number" id="edit-harga" class="input-field" required>
+            <input type="number" id="edit-harga" class="input-field" inputmode="numeric" required>
           </div>
           <div class="form-group">
             <label>Jumlah</label>
-            <input type="number" id="edit-jumlah" class="input-field" min="1" required>
+            <input type="number" id="edit-jumlah" class="input-field" inputmode="numeric" min="1" required>
           </div>
         </div>
         <div class="form-row">
@@ -315,7 +373,7 @@
         <input type="password" id="input-manager-pin" class="input-field pin-input" maxlength="6" pattern="\d{6}" inputmode="numeric" placeholder="••••••" required autocomplete="off">
         <div class="modal-footer" style="justify-content: center; margin-top: 16px;">
           <button type="button" id="btn-cancel-pin" class="btn-outline">Batal</button>
-          <button type="submit" class="btn-primary">Verifikasi & Lanjutkan</button>
+          <button type="submit" class="btn-primary">Verifikasi</button>
         </div>
       </form>
     </div>
@@ -325,7 +383,7 @@
   <div id="thermal-receipt" class="print-only">
     <div class="receipt-header">
       <h3>BUBUR AYAM WAK KAJI</h3>
-      <p>Spesialis Bubur Ayam Gurih & Hangat</p>
+      <p>Porridge Specialized Since 2018</p>
       <p>================================</p>
     </div>
     <div class="receipt-meta">
