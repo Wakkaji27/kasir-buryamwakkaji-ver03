@@ -14,7 +14,7 @@
   <header class="app-header no-print">
     <div class="brand">
       <h1>🍲 Bubur Ayam Wak Kaji</h1>
-      <span>Kasir Thermal 58mm</span>
+      <span>Porridge Specialized Since 2018</span>
     </div>
 
     <div class="header-right">
@@ -23,7 +23,6 @@
         <span id="bt-label">🖨️ Konek BT</span>
       </button>
 
-      <!-- Desktop Tabs -->
       <nav class="nav-tabs desktop-only">
         <button class="tab-btn active" data-tab="tab-kasir">🛒 Kasir POS</button>
         <button class="tab-btn" data-tab="tab-riwayat">📋 Riwayat</button>
@@ -58,7 +57,7 @@
           <div id="menu-list" class="menu-grid"></div>
         </div>
 
-        <!-- KOLOM KANAN: KERANJANG & CHECKOUT -->
+        <!-- KOLOM KANAN: KERANJANG, DISKON & PEMBAYARAN -->
         <div id="cart-section" class="card">
           <div class="card-header">
             <h2>Detail Pesanan</h2>
@@ -96,28 +95,84 @@
             </div>
           </div>
 
-          <!-- LIST KERANJANG -->
+          <!-- LIST KERANJANG (Setiap item terpisah agar bisa beda keterangan) -->
           <div id="cart-items" class="cart-container">
             <p class="empty-msg">Belum ada menu dipilih.</p>
           </div>
 
-          <!-- TOTAL & PEMBAYARAN -->
+          <!-- PANEL DISKON -->
+          <div class="payment-panel" style="margin-bottom: 10px;">
+            <label class="panel-title">🏷️ Diskon Pesanan</label>
+            <div class="discount-row">
+              <select id="discount-type" class="input-field" style="width: 115px;">
+                <option value="nominal">Nominal (Rp)</option>
+                <option value="percent">Persen (%)</option>
+              </select>
+              <input type="number" id="discount-value" class="input-field" inputmode="numeric" min="0" placeholder="0">
+            </div>
+          </div>
+
+          <!-- RINGKASAN SUBTOTAL, DISKON, GRAND TOTAL -->
           <div class="summary-box">
-            <div class="summary-line">
+            <div class="summary-line small">
+              <span>Subtotal:</span>
+              <span id="cart-subtotal">Rp 0</span>
+            </div>
+            <div class="summary-line small text-danger">
+              <span>Diskon:</span>
+              <span id="cart-discount-amount">- Rp 0</span>
+            </div>
+            <div class="summary-line total-highlight">
               <span>Total Tagihan:</span>
               <strong id="cart-total">Rp 0</strong>
             </div>
-            <div class="form-group" style="margin-top: 10px;">
-              <label for="input-bayar">Uang Tunai / Bayar (Rp)</label>
-              <input type="number" id="input-bayar" class="input-field" inputmode="numeric" placeholder="0">
+          </div>
+
+          <!-- PANEL METODE PEMBAYARAN (TUNAI / NON TUNAI / GABUNGAN) -->
+          <div class="payment-panel">
+            <label class="panel-title">💳 Metode Pembayaran</label>
+            <div class="pay-mode-group">
+              <button type="button" class="pay-mode-btn active" data-mode="tunai">💵 Tunai</button>
+              <button type="button" class="pay-mode-btn" data-mode="nontunai">📱 Non Tunai</button>
+              <button type="button" class="pay-mode-btn" data-mode="gabungan">🔀 Gabungan</button>
             </div>
-            <div class="summary-line">
-              <span>Kembalian:</span>
+
+            <!-- BLOK NON TUNAI (Muncul saat Non Tunai atau Gabungan) -->
+            <div id="nontunai-fields" class="pay-subbox hidden">
+              <div class="form-row" style="margin-bottom: 0;">
+                <div class="form-group">
+                  <label for="nontunai-channel">Jenis Non Tunai</label>
+                  <select id="nontunai-channel" class="input-field">
+                    <option value="QRIS">QRIS</option>
+                    <option value="Transfer">Transfer</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="input-bayar-nontunai">Nominal Non Tunai (Rp)</label>
+                  <input type="number" id="input-bayar-nontunai" class="input-field" inputmode="numeric" min="0" placeholder="0">
+                </div>
+              </div>
+            </div>
+
+            <!-- BLOK TUNAI (Muncul saat Tunai atau Gabungan) -->
+            <div id="tunai-fields" class="pay-subbox">
+              <div class="form-group">
+                <div class="label-with-action">
+                  <label for="input-bayar-tunai">Nominal Tunai (Rp)</label>
+                  <button type="button" id="btn-uang-pas" class="btn-uang-pas">✅ Uang Pas</button>
+                </div>
+                <input type="number" id="input-bayar-tunai" class="input-field" inputmode="numeric" min="0" placeholder="0">
+              </div>
+            </div>
+
+            <!-- STATUS KEMBALIAN / KURANG BAYAR -->
+            <div class="summary-line" style="margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border);">
+              <span id="payment-status-label">Kembalian:</span>
               <strong id="cart-kembali" class="text-success">Rp 0</strong>
             </div>
           </div>
 
-          <div class="action-buttons">
+          <div class="action-buttons" style="margin-top: 14px;">
             <button id="btn-simpan-cetak" class="btn-primary btn-block">💾 Simpan & Cetak Struk</button>
           </div>
         </div>
@@ -146,6 +201,8 @@
                 <th>Harga</th>
                 <th>Qty</th>
                 <th>Total</th>
+                <th>Diskon</th>
+                <th>Bayar</th>
                 <th>Note</th>
                 <th>Type</th>
                 <th>Admin</th>
@@ -322,7 +379,7 @@
             <input type="time" id="edit-jam" class="input-field" required>
           </div>
         </div>
-        <div class="form-group">
+        <div class="form-group" style="margin-bottom:10px;">
           <label>Menu</label>
           <input type="text" id="edit-menu" class="input-field" required>
         </div>
@@ -345,6 +402,16 @@
               <option value="GrabFood">GrabFood</option>
               <option value="ShopeeFood">ShopeeFood</option>
             </select>
+          </div>
+          <div class="form-group">
+            <label>Diskon Baris (Rp)</label>
+            <input type="number" id="edit-diskon" class="input-field" inputmode="numeric" min="0" value="0">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Metode Bayar</label>
+            <input type="text" id="edit-metode" class="input-field" placeholder="Tunai / QRIS / Transfer">
           </div>
           <div class="form-group">
             <label>Catatan (Note)</label>
@@ -396,8 +463,11 @@
     <div id="rec-items" class="receipt-items"></div>
     <p>--------------------------------</p>
     <div class="receipt-total">
-      <div class="rec-line"><span>TOTAL</span><span id="rec-total">Rp 0</span></div>
-      <div class="rec-line"><span>TUNAI</span><span id="rec-bayar">Rp 0</span></div>
+      <div class="rec-line"><span>SUBTOTAL</span><span id="rec-subtotal">Rp 0</span></div>
+      <div id="rec-discount-line" class="rec-line"><span>DISKON</span><span id="rec-discount">- Rp 0</span></div>
+      <div class="rec-line" style="font-weight:bold;"><span>TOTAL</span><span id="rec-total">Rp 0</span></div>
+      <p>--------------------------------</p>
+      <div id="rec-payment-lines"></div>
       <div class="rec-line"><span>KEMBALI</span><span id="rec-kembali">Rp 0</span></div>
     </div>
     <div class="receipt-footer">
