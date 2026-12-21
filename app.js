@@ -1,6 +1,12 @@
 // GANTI DENGAN URL WEB APP GOOGLE APPS SCRIPT ANDA
 const API_URL = 'https://script.google.com/macros/s/AKfycbw6JUnvuAMGFkgSzHyfjGoKoyNC6IaMPrWMbMPM5i48NYrbc2le0sxcg0xIzylgnnuUhA/exec';
 
+const STORAGE_KEYS = {
+  ADMIN: 'wakkaji_admin',
+  LOGO_58MM: 'wakkaji_58mm_logo_dataurl',
+  PRINTER_58MM: 'wakkaji_58mm_printer_cfg'
+};
+
 let menuList = [];
 let isMenuOrderDirty = false;
 let draggedMenuIndex = null;
@@ -13,11 +19,20 @@ let pinResolveCallback = null;
 // State Metode Pembayaran: 'tunai' | 'nontunai' | 'gabungan'
 let paymentMode = 'tunai';
 
+// State Print Preview 58mm aktif
+let activePreviewData = null;
+
 // ==========================================
-// STATE BLUETOOTH PRINTER (WEB BLUETOOTH)
+// STATE BLUETOOTH PRINTER 58MM (WEB BLUETOOTH)
 // ==========================================
 let btDevice = null;
 let btCharacteristic = null;
+
+const THERMAL_58MM_CONFIG = {
+  paperWidthMm: 58,
+  printableChars: 32,
+  logoMaxWidthPx: 200
+};
 
 const THERMAL_SERVICE_UUIDS = [
   '000018f0-0000-1000-8000-00805f9b34fb',
@@ -29,6 +44,7 @@ const THERMAL_SERVICE_UUIDS = [
 document.addEventListener('DOMContentLoaded', () => {
   initDateTime();
   loadSavedAdmin();
+  loadSavedLogo58mm();
   setupEventListeners();
   setPaymentMode('tunai');
   fetchAllInitialData();
@@ -60,9 +76,30 @@ function initDateTime() {
 }
 
 function loadSavedAdmin() {
-  const savedAdmin = localStorage.getItem('wakkaji_admin');
+  const savedAdmin = localStorage.getItem(STORAGE_KEYS.ADMIN);
   if (savedAdmin) {
     document.getElementById('input-admin').value = savedAdmin;
+  }
+}
+
+function getLogo58mm() {
+  return localStorage.getItem(STORAGE_KEYS.LOGO_58MM) || '';
+}
+
+function loadSavedLogo58mm() {
+  const logo = getLogo58mm();
+  const previewImg = document.getElementById('logo-setting-preview');
+  const receiptImg = document.getElementById('rec-logo');
+  if (logo) {
+    previewImg.src = logo;
+    previewImg.classList.remove('hidden');
+    receiptImg.src = logo;
+    receiptImg.classList.remove('hidden');
+  } else {
+    previewImg.src = '';
+    previewImg.classList.add('hidden');
+    receiptImg.src = '';
+    receiptImg.classList.add('hidden');
   }
 }
 
@@ -94,9 +131,24 @@ function switchTab(tabId) {
 // EVENT LISTENERS
 // ==========================================
 function setupEventListeners() {
-  // Koneksi Bluetooth
+  // Koneksi Bluetooth 58mm
   document.getElementById('btn-connect-bt').addEventListener('click', toggleBluetoothPrinter);
   document.getElementById('btn-test-print').addEventListener('click', handleTestPrint);
+
+  // Logo 58mm
+  document.getElementById('input-logo-58mm').addEventListener('change', handleUploadLogo58mm);
+  document.getElementById('btn-hapus-logo-58mm').addEventListener('click', handleDeleteLogo58mm);
+
+  // Print Preview Modal
+  document.getElementById('btn-close-preview').addEventListener('click', closePrintPreviewModal);
+  document.getElementById('btn-preview-browser').addEventListener('click', () => {
+    if (!activePreviewData) return;
+    printBrowser58mm(activePreviewData);
+  });
+  document.getElementById('btn-preview-bt').addEventListener('click', async () => {
+    if (!activePreviewData) return;
+    await printBluetooth58mmStrict(activePreviewData);
+  });
 
   // Tab Navigation
   document.querySelectorAll('.tab-btn, .bnav-btn').forEach(btn => {
@@ -165,7 +217,7 @@ function setupEventListeners() {
   document.getElementById('input-bayar-nontunai').addEventListener('input', updateTotalsAndPayment);
   document.getElementById('nontunai-channel').addEventListener('change', updateTotalsAndPayment);
 
-  // Simpan & Cetak
+  // Simpan & Cetak 58mm
   document.getElementById('btn-simpan-cetak').addEventListener('click', handleSimpanOrder);
 
   // Kelola Menu
@@ -198,6 +250,102 @@ function setupEventListeners() {
 }
 
 // ==========================================
+// UPLOAD & KONVERSI LOGO 58MM (1-BIT ESC/POS)
+// ==========================================
+function handleUploadLogo58mm(e) {
+  const file = e.target.files?.[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const targetW = THERMAL_58MM_CONFIG.logoMaxWidthPx;
+      const ratio = targetW / img.width;
+      const targetH = Math.max(16, Math.min(140, Math.round(img.height * ratio)));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, targetW, targetH);
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+
+      const dataUrl = canvas.toDataURL('image/png');
+      localStorage.setItem(STORAGE_KEYS.LOGO_58MM, dataUrl);
+      loadSavedLogo58mm();
+      alert('Logo struk 58mm berhasil disimpan!');
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function handleDeleteLogo58mm() {
+  localStorage.removeItem(STORAGE_KEYS.LOGO_58MM);
+  document.getElementById('input-logo-58mm').value = '';
+  loadSavedLogo58mm();
+  alert('Logo struk 58mm dihapus.');
+}
+
+function buildEscPosLogoRaster(dataUrl) {
+  return new Promise((resolve) => {
+    if (!dataUrl) return resolve(new Uint8Array(0));
+
+    const img = new Image();
+    img.onload = () => {
+      // Lebar harus kelipatan 8 bit (200 px = 25 byte per baris)
+      const width = 200;
+      const widthBytes = width / 8;
+      const height = Math.max(8, Math.min(120, Math.round((img.height / img.width) * width)));
+      const alignedHeight = Math.ceil(height / 8) * 8;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = alignedHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, alignedHeight);
+      ctx.drawImage(img, 0, 0, width, height);
+
+      const rgba = ctx.getImageData(0, 0, width, alignedHeight).data;
+      const raster = new Uint8Array(widthBytes * alignedHeight);
+
+      for (let y = 0; y < alignedHeight; y++) {
+        for (let x = 0; x < width; x++) {
+          const i = (y * width + x) * 4;
+          const lum = 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2];
+          if (lum < 155) {
+            raster[y * widthBytes + (x >> 3)] |= (0x80 >> (x & 7));
+          }
+        }
+      }
+
+      // GS v 0 m xL xH yL yH d1...dk
+      const xL = widthBytes & 0xff;
+      const xH = (widthBytes >> 8) & 0xff;
+      const yL = alignedHeight & 0xff;
+      const yH = (alignedHeight >> 8) & 0xff;
+
+      const header = new Uint8Array([
+        0x1b, 0x61, 0x01, // Center
+        0x1d, 0x76, 0x30, 0x00,
+        xL, xH, yL, yH
+      ]);
+
+      const out = new Uint8Array(header.length + raster.length + 1);
+      out.set(header, 0);
+      out.set(raster, header.length);
+      out[header.length + raster.length] = 0x0a;
+      resolve(out);
+    };
+    img.onerror = () => resolve(new Uint8Array(0));
+    img.src = dataUrl;
+  });
+}
+
+// ==========================================
 // DRIVER WEB BLUETOOTH THERMAL 58MM (ESC/POS)
 // ==========================================
 function updateBtStatusUI(connected, deviceName = '') {
@@ -206,11 +354,11 @@ function updateBtStatusUI(connected, deviceName = '') {
   if (connected) {
     btn.classList.remove('disconnected');
     btn.classList.add('connected');
-    label.textContent = `🖨️ ${deviceName || 'BT Aktif'}`;
+    label.textContent = `🖨️ ${deviceName || '58mm Aktif'}`;
   } else {
     btn.classList.remove('connected');
     btn.classList.add('disconnected');
-    label.textContent = '🖨️ Konek BT';
+    label.textContent = '🖨️ Konek BT 58mm';
   }
 }
 
@@ -221,7 +369,7 @@ async function toggleBluetoothPrinter() {
   }
 
   if (btDevice && btDevice.gatt.connected) {
-    if (confirm(`Putuskan koneksi dari printer "${btDevice.name}"?`)) {
+    if (confirm(`Putuskan koneksi dari printer 58mm "${btDevice.name}"?`)) {
       btDevice.gatt.disconnect();
       btCharacteristic = null;
       updateBtStatusUI(false);
@@ -240,7 +388,7 @@ async function toggleBluetoothPrinter() {
       updateBtStatusUI(false);
     });
 
-    showLoader(`Menghubungkan ke ${btDevice.name || 'Printer'}...`);
+    showLoader(`Menghubungkan ke ${btDevice.name || 'Printer 58mm'}...`);
     const server = await btDevice.gatt.connect();
     const services = await server.getPrimaryServices();
 
@@ -259,33 +407,37 @@ async function toggleBluetoothPrinter() {
     hideLoader();
 
     if (!foundChar) {
-      alert('Karakteristik cetak tidak ditemukan pada perangkat Bluetooth ini.');
+      alert('Karakteristik cetak 58mm tidak ditemukan pada perangkat Bluetooth ini.');
       btDevice.gatt.disconnect();
       return;
     }
 
     btCharacteristic = foundChar;
+    localStorage.setItem(STORAGE_KEYS.PRINTER_58MM, JSON.stringify({
+      paperWidthMm: 58,
+      name: btDevice.name || 'BT-58mm'
+    }));
     updateBtStatusUI(true, btDevice.name);
-    alert(`Berhasil terhubung ke printer: ${btDevice.name || 'Printer Thermal'}`);
+    alert(`Berhasil terhubung ke printer 58mm: ${btDevice.name || 'Printer Thermal'}`);
   } catch (err) {
     hideLoader();
     if (err.name !== 'NotFoundError') {
-      alert('Gagal menghubungkan Bluetooth: ' + err.message);
+      alert('Gagal menghubungkan Bluetooth 58mm: ' + err.message);
     }
   }
 }
 
-function formatTwoCols(left, right, width = 32) {
+function formatTwoCols(left, right, width = THERMAL_58MM_CONFIG.printableChars) {
   const l = String(left);
   const r = String(right);
   const space = width - l.length - r.length;
   if (space <= 0) {
-    return l.substring(0, width - r.length - 1) + ' ' + r;
+    return l.substring(0, Math.max(1, width - r.length - 1)) + ' ' + r;
   }
   return l + ' '.repeat(space) + r;
 }
 
-function buildEscPosBytes(data) {
+async function buildEscPosBytes(data) {
   const encoder = new TextEncoder();
   const ESC = '\x1B';
   const GS = '\x1D';
@@ -298,84 +450,97 @@ function buildEscPosBytes(data) {
   const DOUBLE_HEIGHT = GS + '!\x01';
   const NORMAL_SIZE = GS + '!\x00';
 
-  let out = INIT;
-  out += ALIGN_CENTER + BOLD_ON + DOUBLE_HEIGHT;
-  out += 'BUBUR AYAM WAK KAJI\n';
-  out += NORMAL_SIZE + BOLD_OFF;
-  out += 'Spesialis Bubur Ayam Gurih\n';
-  out += '================================\n';
+  const logoBytes = await buildEscPosLogoRaster(getLogo58mm());
 
-  out += ALIGN_LEFT;
-  out += `Order ID : #${data.orderId}\n`;
-  out += `Waktu    : ${data.tanggal} ${data.jam}\n`;
-  out += `Tipe     : ${data.type}\n`;
-  out += `Kasir    : ${data.admin}\n`;
-  out += '--------------------------------\n';
+  let text = ALIGN_CENTER + BOLD_ON + DOUBLE_HEIGHT;
+  text += 'BUBUR AYAM WAK KAJI\n';
+  text += NORMAL_SIZE + BOLD_OFF;
+  text += 'Thermal 58mm Receipt\n';
+  text += '================================\n';
+
+  text += ALIGN_LEFT;
+  text += `Order ID : #${data.orderId}\n`;
+  text += `Waktu    : ${data.tanggal} ${data.jam}\n`;
+  text += `Tipe     : ${data.type}\n`;
+  text += `Kasir    : ${data.admin}\n`;
+  text += '--------------------------------\n';
 
   data.items.forEach(i => {
-    out += `${i.menu}\n`;
+    text += `${i.menu}\n`;
     const left = `${i.jumlah} x ${Number(i.harga).toLocaleString('id-ID')}`;
     const right = (i.jumlah * i.harga).toLocaleString('id-ID');
-    out += formatTwoCols(left, right) + '\n';
+    text += formatTwoCols(left, right) + '\n';
     if (i.note) {
-      out += ` * ${i.note}\n`;
+      text += ` * ${i.note}\n`;
     }
   });
 
-  out += '--------------------------------\n';
-  out += formatTwoCols('SUBTOTAL', formatRupiah(data.subtotal)) + '\n';
+  text += '--------------------------------\n';
+  text += formatTwoCols('SUBTOTAL', formatRupiah(data.subtotal)) + '\n';
   if (data.diskonNominal > 0) {
-    out += formatTwoCols('DISKON', '-' + formatRupiah(data.diskonNominal)) + '\n';
+    text += formatTwoCols('DISKON', '-' + formatRupiah(data.diskonNominal)) + '\n';
   }
-  out += BOLD_ON;
-  out += formatTwoCols('TOTAL', formatRupiah(data.total)) + '\n';
-  out += BOLD_OFF;
-  out += '--------------------------------\n';
+  text += BOLD_ON;
+  text += formatTwoCols('TOTAL', formatRupiah(data.total)) + '\n';
+  text += BOLD_OFF;
+  text += '--------------------------------\n';
 
-  // Rincian Pembayaran Tunai & Non Tunai
   if (data.bayarNonTunai > 0) {
-    out += formatTwoCols(`NON TUNAI (${data.channelNonTunai})`, formatRupiah(data.bayarNonTunai)) + '\n';
+    text += formatTwoCols(`NON TUNAI (${data.channelNonTunai})`, formatRupiah(data.bayarNonTunai)) + '\n';
   }
   if (data.bayarTunai > 0 || data.bayarNonTunai === 0) {
-    out += formatTwoCols('TUNAI', formatRupiah(data.bayarTunai)) + '\n';
+    text += formatTwoCols('TUNAI', formatRupiah(data.bayarTunai)) + '\n';
   }
-  out += formatTwoCols('KEMBALI', formatRupiah(data.kembali)) + '\n';
+  text += formatTwoCols('KEMBALI', formatRupiah(data.kembali)) + '\n';
 
-  out += ALIGN_CENTER;
-  out += '================================\n';
-  out += 'Terima Kasih Atas Kunjungan Anda\n';
-  out += 'Selamat Menikmati!\n\n\n\n';
+  text += ALIGN_CENTER;
+  text += '================================\n';
+  text += 'Terima Kasih Atas Kunjungan Anda\n';
+  text += '@2026 by Wak Kaji\n\n\n\n';
 
-  return encoder.encode(out);
+  const initBytes = encoder.encode(INIT);
+  const bodyBytes = encoder.encode(text);
+  const combined = new Uint8Array(initBytes.length + logoBytes.length + bodyBytes.length);
+  combined.set(initBytes, 0);
+  combined.set(logoBytes, initBytes.length);
+  combined.set(bodyBytes, initBytes.length + logoBytes.length);
+  return combined;
 }
 
-async function printViaBluetooth(data) {
+async function sendEscPosToBt(bytes) {
+  const chunkSize = 100;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const chunk = bytes.slice(i, i + chunkSize);
+    if (btCharacteristic.properties.writeWithoutResponse) {
+      await btCharacteristic.writeValueWithoutResponse(chunk);
+    } else {
+      await btCharacteristic.writeValue(chunk);
+    }
+    await new Promise(resolve => setTimeout(resolve, 35));
+  }
+}
+
+async function printBluetooth58mmStrict(data) {
   if (!btCharacteristic || !btDevice || !btDevice.gatt.connected) {
-    return false;
+    await toggleBluetoothPrinter();
+    if (!btCharacteristic || !btDevice || !btDevice.gatt.connected) return false;
   }
 
   try {
-    const bytes = buildEscPosBytes(data);
-    const chunkSize = 100;
-
-    for (let i = 0; i < bytes.length; i += chunkSize) {
-      const chunk = bytes.slice(i, i + chunkSize);
-      if (btCharacteristic.properties.writeWithoutResponse) {
-        await btCharacteristic.writeValueWithoutResponse(chunk);
-      } else {
-        await btCharacteristic.writeValue(chunk);
-      }
-      await new Promise(resolve => setTimeout(resolve, 35));
-    }
+    showLoader('Mengirim ke printer BT 58mm...');
+    const bytes = await buildEscPosBytes(data);
+    await sendEscPosToBt(bytes);
+    hideLoader();
+    alert('Struk 58mm terkirim ke printer Bluetooth.');
     return true;
   } catch (err) {
-    console.error('Bluetooth print error:', err);
-    alert('Gagal mencetak lewat Bluetooth, beralih ke cetak browser: ' + err.message);
+    hideLoader();
+    alert('Gagal cetak Bluetooth 58mm: ' + err.message);
     return false;
   }
 }
 
-async function handleTestPrint() {
+function handleTestPrint() {
   const sampleData = {
     orderId: 'TEST',
     tanggal: document.getElementById('input-tanggal').value,
@@ -383,18 +548,130 @@ async function handleTestPrint() {
     type: 'Offline',
     admin: document.getElementById('input-admin').value || 'KASIR',
     items: [
-      { menu: 'Bubur Ayam Spesial', harga: 15000, jumlah: 1, note: 'Pedas, tanpa seledri' },
-      { menu: 'Bubur Ayam Spesial', harga: 15000, jumlah: 1, note: 'Tidak pedas' }
+      { menu: 'Bubur Ayam Original', harga: 15000, jumlah: 1, note: 'Pedas, tanpa bawang' },
+      { menu: 'Bubur Ayam Original Jumbo', harga: 21000, jumlah: 1, note: 'Pisah kuah' }
     ],
-    subtotal: 30000,
-    diskonNominal: 3000,
-    total: 27000,
+    subtotal: 36000,
+    diskonNominal: 0,
+    total: 36000,
     channelNonTunai: 'QRIS',
-    bayarNonTunai: 20000,
-    bayarTunai: 10000,
-    kembali: 3000
+    bayarNonTunai: 0,
+    bayarTunai: 36000,
+    kembali: 0
   };
-  await cetakStrukThermal(sampleData);
+  openPrintPreviewModal(sampleData);
+}
+
+// ==========================================
+// PRINT PREVIEW 58MM & CETAK BROWSER 58MM
+// ==========================================
+function buildReceiptInnerHTML(data) {
+  const logo = getLogo58mm();
+  const itemsHtml = data.items.map(i => `
+    <div class="rec-item">
+      <div>${i.menu}</div>
+      <div class="rec-line">
+        <span>${i.jumlah} x ${Number(i.harga).toLocaleString('id-ID')}</span>
+        <span>${(i.jumlah * i.harga).toLocaleString('id-ID')}</span>
+      </div>
+      ${i.note ? `<div class="rec-item-note">* ${i.note}</div>` : ''}
+    </div>
+  `).join('');
+
+  let payHtml = '';
+  if (data.bayarNonTunai > 0) {
+    payHtml += `<div class="rec-line"><span>NON TUNAI (${data.channelNonTunai})</span><span>${formatRupiah(data.bayarNonTunai)}</span></div>`;
+  }
+  if (data.bayarTunai > 0 || data.bayarNonTunai === 0) {
+    payHtml += `<div class="rec-line"><span>TUNAI</span><span>${formatRupiah(data.bayarTunai)}</span></div>`;
+  }
+
+  return `
+    <div class="receipt-header">
+      ${logo ? `<img src="${logo}" alt="Logo" class="receipt-logo">` : ''}
+      <h3>BUBUR AYAM WAK KAJI</h3>
+      <p>Thermal 58mm Receipt</p>
+      <p>================================</p>
+    </div>
+    <div class="receipt-meta">
+      <div>Order ID : #${data.orderId}</div>
+      <div>Waktu    : ${data.tanggal} ${data.jam}</div>
+      <div>Tipe     : ${data.type}</div>
+      <div>Kasir    : ${data.admin}</div>
+      <p>--------------------------------</p>
+    </div>
+    <div class="receipt-items">${itemsHtml}</div>
+    <p>--------------------------------</p>
+    <div class="receipt-total">
+      <div class="rec-line"><span>SUBTOTAL</span><span>${formatRupiah(data.subtotal)}</span></div>
+      ${data.diskonNominal > 0 ? `<div class="rec-line"><span>DISKON</span><span>- ${formatRupiah(data.diskonNominal)}</span></div>` : ''}
+      <div class="rec-line" style="font-weight:bold;"><span>TOTAL</span><span>${formatRupiah(data.total)}</span></div>
+      <p>--------------------------------</p>
+      ${payHtml}
+      <div class="rec-line"><span>KEMBALI</span><span>${formatRupiah(data.kembali)}</span></div>
+    </div>
+    <div class="receipt-footer">
+      <p>================================</p>
+      <p>Terima Kasih Atas Kunjungan Anda</p>
+      <p>@2026 by Wak Kaji</p>
+    </div>
+  `;
+}
+
+function openPrintPreviewModal(data) {
+  activePreviewData = data;
+  document.getElementById('preview-paper-58mm').innerHTML = buildReceiptInnerHTML(data);
+  document.getElementById('modal-print-preview').classList.remove('hidden');
+}
+
+function closePrintPreviewModal() {
+  document.getElementById('modal-print-preview').classList.add('hidden');
+}
+
+function printBrowser58mm(data) {
+  loadSavedLogo58mm();
+  document.getElementById('rec-order-id').textContent = `#${data.orderId}`;
+  document.getElementById('rec-datetime').textContent = `${data.tanggal} ${data.jam}`;
+  document.getElementById('rec-type').textContent = data.type;
+  document.getElementById('rec-admin').textContent = data.admin;
+
+  const itemsHtml = data.items.map(i => `
+    <div class="rec-item">
+      <div>${i.menu}</div>
+      <div class="rec-line">
+        <span>${i.jumlah} x ${Number(i.harga).toLocaleString('id-ID')}</span>
+        <span>${(i.jumlah * i.harga).toLocaleString('id-ID')}</span>
+      </div>
+      ${i.note ? `<div class="rec-item-note">* ${i.note}</div>` : ''}
+    </div>
+  `).join('');
+
+  document.getElementById('rec-items').innerHTML = itemsHtml;
+  document.getElementById('rec-subtotal').textContent = formatRupiah(data.subtotal);
+
+  const discLine = document.getElementById('rec-discount-line');
+  if (data.diskonNominal > 0) {
+    discLine.style.display = 'flex';
+    document.getElementById('rec-discount').textContent = '- ' + formatRupiah(data.diskonNominal);
+  } else {
+    discLine.style.display = 'none';
+  }
+
+  document.getElementById('rec-total').textContent = formatRupiah(data.total);
+
+  let payHtml = '';
+  if (data.bayarNonTunai > 0) {
+    payHtml += `<div class="rec-line"><span>NON TUNAI (${data.channelNonTunai})</span><span>${formatRupiah(data.bayarNonTunai)}</span></div>`;
+  }
+  if (data.bayarTunai > 0 || data.bayarNonTunai === 0) {
+    payHtml += `<div class="rec-line"><span>TUNAI</span><span>${formatRupiah(data.bayarTunai)}</span></div>`;
+  }
+  document.getElementById('rec-payment-lines').innerHTML = payHtml;
+  document.getElementById('rec-kembali').textContent = formatRupiah(data.kembali);
+
+  setTimeout(() => {
+    window.print();
+  }, 200);
 }
 
 // ==========================================
@@ -737,7 +1014,7 @@ async function handleRegisterStaff(e) {
 }
 
 // ==========================================
-// RENDER & LOGIKA KERANJANG (TIAP ITEM TERPISAH + NOTE INDIVIDUAL)
+// RENDER & LOGIKA KERANJANG
 // ==========================================
 function renderMenu(items) {
   const container = document.getElementById('menu-list');
@@ -754,7 +1031,6 @@ function renderMenu(items) {
   `).join('');
 }
 
-// Setiap klik menambah item baris baru agar keterangan bisa berbeda walau menu sama
 function addToCart(menu, harga) {
   cart.push({
     uid: Date.now() + Math.random(),
@@ -837,7 +1113,7 @@ function renderCart() {
 }
 
 // ==========================================
-// DISKON & PEMBAYARAN (TUNAI, NON TUNAI, GABUNGAN)
+// DISKON & PEMBAYARAN
 // ==========================================
 function setPaymentMode(mode) {
   paymentMode = mode;
@@ -853,17 +1129,17 @@ function setPaymentMode(mode) {
   if (mode === 'tunai') {
     tunaiBox.classList.remove('hidden');
     nonTunaiBox.classList.add('hidden');
-    uangPasBtn.classList.remove('hidden'); // Uang Pas hanya aktif di Tunai
+    uangPasBtn.classList.remove('hidden');
     document.getElementById('input-bayar-nontunai').value = '';
   } else if (mode === 'nontunai') {
     tunaiBox.classList.add('hidden');
     nonTunaiBox.classList.remove('hidden');
-    uangPasBtn.classList.add('hidden'); // Tidak berlaku untuk Non Tunai
+    uangPasBtn.classList.add('hidden');
     document.getElementById('input-bayar-tunai').value = '';
   } else if (mode === 'gabungan') {
     tunaiBox.classList.remove('hidden');
     nonTunaiBox.classList.remove('hidden');
-    uangPasBtn.classList.add('hidden'); // Tidak berlaku saat digabung Non Tunai
+    uangPasBtn.classList.add('hidden');
   }
 
   updateTotalsAndPayment();
@@ -942,7 +1218,6 @@ async function handleSimpanOrder() {
   if (cart.length === 0) return alert('Keranjang pesanan masih kosong!');
   if (!admin) return alert('Silakan pilih / isi Staff Kasir terlebih dahulu!');
 
-  // Validasi nominal pembayaran
   if (paymentMode === 'nontunai' && summary.bayarNonTunai <= 0) {
     return alert(`Masukkan nominal pembayaran ${channelNonTunai}!`);
   }
@@ -953,7 +1228,6 @@ async function handleSimpanOrder() {
     return alert(`Pembayaran masih kurang ${formatRupiah(Math.abs(summary.selisih))}!`);
   }
 
-  // Label metode bayar untuk disimpan ke Google Sheets
   let metodeBayarLabel = 'Tunai';
   if (paymentMode === 'nontunai') {
     metodeBayarLabel = `${channelNonTunai} (${formatRupiah(summary.bayarNonTunai)})`;
@@ -961,7 +1235,7 @@ async function handleSimpanOrder() {
     metodeBayarLabel = `Gabungan: ${channelNonTunai} ${formatRupiah(summary.bayarNonTunai)} + Tunai ${formatRupiah(summary.bayarTunai)}`;
   }
 
-  localStorage.setItem('wakkaji_admin', admin);
+  localStorage.setItem(STORAGE_KEYS.ADMIN, admin);
   initDateTime();
 
   const orderData = {
@@ -980,13 +1254,13 @@ async function handleSimpanOrder() {
     hideLoader();
 
     if (res.status === 'success') {
-      await cetakStrukThermal({
+      const receiptPayload = {
         orderId: res.orderId,
         tanggal: orderData.tanggal,
         jam: orderData.jam,
         type: orderData.type,
         admin: orderData.admin,
-        items: cart,
+        items: [...cart],
         subtotal: summary.subtotal,
         diskonNominal: summary.diskonNominal,
         total: summary.grandTotal,
@@ -994,7 +1268,7 @@ async function handleSimpanOrder() {
         bayarNonTunai: summary.bayarNonTunai,
         bayarTunai: summary.bayarTunai,
         kembali: Math.max(0, summary.selisih)
-      });
+      };
 
       cart = [];
       document.getElementById('discount-value').value = '';
@@ -1002,6 +1276,12 @@ async function handleSimpanOrder() {
       document.getElementById('input-bayar-nontunai').value = '';
       renderCart();
       fetchTransaksi(false);
+
+      if (btCharacteristic && btDevice && btDevice.gatt.connected) {
+        await printBluetooth58mmStrict(receiptPayload);
+      } else {
+        openPrintPreviewModal(receiptPayload);
+      }
     } else {
       alert(res.message);
     }
@@ -1036,13 +1316,39 @@ function renderTransaksi(items) {
       <td>${t.admin}</td>
       <td>
         <div style="display:flex; gap:4px;">
-          <button class="btn-icon btn-print" title="Cetak Ulang" onclick="reprintOrder('${t.orderId}')">🖨️</button>
+          <button class="btn-icon btn-print" title="Print Preview 58mm" onclick="previewOrder('${t.orderId}')">👁️</button>
           <button class="btn-icon btn-edit" title="Edit (PIN Manajer)" onclick="openEditModal(${t.rowNumber})">✏️</button>
           <button class="btn-icon btn-del" title="Hapus (PIN Manajer)" onclick="deleteRow(${t.rowNumber}, '${t.orderId}')">🗑️</button>
         </div>
       </td>
     </tr>
   `).join('');
+}
+
+function previewOrder(orderId) {
+  const orderItems = transaksiList.filter(t => String(t.orderId) === String(orderId));
+  if (orderItems.length === 0) return;
+
+  const first = orderItems[0];
+  const subtotal = orderItems.reduce((sum, i) => sum + Number(i.total), 0);
+  const diskonNominal = orderItems.reduce((sum, i) => sum + Number(i.diskon || 0), 0);
+  const grandTotal = Math.max(0, subtotal - diskonNominal);
+
+  openPrintPreviewModal({
+    orderId: first.orderId,
+    tanggal: first.tanggal,
+    jam: first.jam,
+    type: first.type,
+    admin: first.admin,
+    items: orderItems,
+    subtotal,
+    diskonNominal,
+    total: grandTotal,
+    channelNonTunai: first.metodeBayar || 'Tunai',
+    bayarNonTunai: 0,
+    bayarTunai: grandTotal,
+    kembali: 0
+  });
 }
 
 function openEditModal(rowNumber) {
@@ -1116,83 +1422,4 @@ async function deleteRow(rowNumber, orderId) {
     hideLoader();
     alert('Gagal menghapus: ' + err.message);
   }
-}
-
-// ==========================================
-// CETAK STRUK (BLUETOOTH -> FALLBACK BROWSER)
-// ==========================================
-async function reprintOrder(orderId) {
-  const orderItems = transaksiList.filter(t => String(t.orderId) === String(orderId));
-  if (orderItems.length === 0) return;
-
-  const first = orderItems[0];
-  const subtotal = orderItems.reduce((sum, i) => sum + Number(i.total), 0);
-  const diskonNominal = orderItems.reduce((sum, i) => sum + Number(i.diskon || 0), 0);
-  const grandTotal = Math.max(0, subtotal - diskonNominal);
-
-  await cetakStrukThermal({
-    orderId: first.orderId,
-    tanggal: first.tanggal,
-    jam: first.jam,
-    type: first.type,
-    admin: first.admin,
-    items: orderItems,
-    subtotal,
-    diskonNominal,
-    total: grandTotal,
-    channelNonTunai: first.metodeBayar || 'Tunai',
-    bayarNonTunai: 0,
-    bayarTunai: grandTotal,
-    kembali: 0
-  });
-}
-
-async function cetakStrukThermal(data) {
-  if (btCharacteristic && btDevice && btDevice.gatt.connected) {
-    const printedViaBt = await printViaBluetooth(data);
-    if (printedViaBt) return;
-  }
-
-  document.getElementById('rec-order-id').textContent = `#${data.orderId}`;
-  document.getElementById('rec-datetime').textContent = `${data.tanggal} ${data.jam}`;
-  document.getElementById('rec-type').textContent = data.type;
-  document.getElementById('rec-admin').textContent = data.admin;
-
-  const itemsHtml = data.items.map(i => `
-    <div class="rec-item">
-      <div>${i.menu}</div>
-      <div class="rec-line">
-        <span>${i.jumlah} x ${Number(i.harga).toLocaleString('id-ID')}</span>
-        <span>${(i.jumlah * i.harga).toLocaleString('id-ID')}</span>
-      </div>
-      ${i.note ? `<div class="rec-item-note">* ${i.note}</div>` : ''}
-    </div>
-  `).join('');
-
-  document.getElementById('rec-items').innerHTML = itemsHtml;
-  document.getElementById('rec-subtotal').textContent = formatRupiah(data.subtotal);
-
-  const discLine = document.getElementById('rec-discount-line');
-  if (data.diskonNominal > 0) {
-    discLine.style.display = 'flex';
-    document.getElementById('rec-discount').textContent = '- ' + formatRupiah(data.diskonNominal);
-  } else {
-    discLine.style.display = 'none';
-  }
-
-  document.getElementById('rec-total').textContent = formatRupiah(data.total);
-
-  let payHtml = '';
-  if (data.bayarNonTunai > 0) {
-    payHtml += `<div class="rec-line"><span>NON TUNAI (${data.channelNonTunai})</span><span>${formatRupiah(data.bayarNonTunai)}</span></div>`;
-  }
-  if (data.bayarTunai > 0 || data.bayarNonTunai === 0) {
-    payHtml += `<div class="rec-line"><span>TUNAI</span><span>${formatRupiah(data.bayarTunai)}</span></div>`;
-  }
-  document.getElementById('rec-payment-lines').innerHTML = payHtml;
-  document.getElementById('rec-kembali').textContent = formatRupiah(data.kembali);
-
-  setTimeout(() => {
-    window.print();
-  }, 200);
 }
