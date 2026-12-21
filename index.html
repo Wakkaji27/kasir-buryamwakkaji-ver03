@@ -14,13 +14,13 @@
   <header class="app-header no-print">
     <div class="brand">
       <h1>🍲 Bubur Ayam Wak Kaji</h1>
-      <span>Porridge Specialized Since 2018</span>
+      <span>Porridge Specialized Since 2018 • 58mm BT</span>
     </div>
 
     <div class="header-right">
-      <button id="btn-connect-bt" class="bt-btn disconnected" title="Hubungkan Printer Thermal Bluetooth">
+      <button id="btn-connect-bt" class="bt-btn disconnected" title="Hubungkan Printer Thermal Bluetooth 58mm">
         <span id="bt-dot" class="bt-dot"></span>
-        <span id="bt-label">🖨️ Konek BT</span>
+        <span id="bt-label">🖨️ Konek BT 58mm</span>
       </button>
 
       <nav class="nav-tabs desktop-only">
@@ -62,7 +62,7 @@
           <div class="card-header">
             <h2>Detail Pesanan</h2>
             <div class="header-actions">
-              <button id="btn-test-print" class="btn-sm btn-outline" title="Tes Cetak Struk">🧾 Tes</button>
+              <button id="btn-test-print" class="btn-sm btn-outline" title="Preview & Tes Cetak 58mm">🧾 Tes 58mm</button>
               <button id="btn-clear-cart" class="btn-sm btn-danger-outline">Hapus</button>
             </div>
           </div>
@@ -95,7 +95,7 @@
             </div>
           </div>
 
-          <!-- LIST KERANJANG (Setiap item terpisah agar bisa beda keterangan) -->
+          <!-- LIST KERANJANG -->
           <div id="cart-items" class="cart-container">
             <p class="empty-msg">Belum ada menu dipilih.</p>
           </div>
@@ -128,7 +128,7 @@
             </div>
           </div>
 
-          <!-- PANEL METODE PEMBAYARAN (TUNAI / NON TUNAI / GABUNGAN) -->
+          <!-- PANEL METODE PEMBAYARAN -->
           <div class="payment-panel">
             <label class="panel-title">💳 Metode Pembayaran</label>
             <div class="pay-mode-group">
@@ -137,7 +137,6 @@
               <button type="button" class="pay-mode-btn" data-mode="gabungan">🔀 Gabungan</button>
             </div>
 
-            <!-- BLOK NON TUNAI (Muncul saat Non Tunai atau Gabungan) -->
             <div id="nontunai-fields" class="pay-subbox hidden">
               <div class="form-row" style="margin-bottom: 0;">
                 <div class="form-group">
@@ -154,7 +153,6 @@
               </div>
             </div>
 
-            <!-- BLOK TUNAI (Muncul saat Tunai atau Gabungan) -->
             <div id="tunai-fields" class="pay-subbox">
               <div class="form-group">
                 <div class="label-with-action">
@@ -165,7 +163,6 @@
               </div>
             </div>
 
-            <!-- STATUS KEMBALIAN / KURANG BAYAR -->
             <div class="summary-line" style="margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border);">
               <span id="payment-status-label">Kembalian:</span>
               <strong id="cart-kembali" class="text-success">Rp 0</strong>
@@ -173,7 +170,7 @@
           </div>
 
           <div class="action-buttons" style="margin-top: 14px;">
-            <button id="btn-simpan-cetak" class="btn-primary btn-block">💾 Simpan & Cetak Struk</button>
+            <button id="btn-simpan-cetak" class="btn-primary btn-block">💾 Simpan & Cetak 58mm</button>
           </div>
         </div>
 
@@ -215,7 +212,7 @@
       </div>
     </section>
 
-    <!-- TAB 3: KELOLA MENU & REGISTRASI STAFF -->
+    <!-- TAB 3: KELOLA MENU, LOGO 58MM & REGISTRASI STAFF -->
     <section id="tab-kelola" class="tab-content">
       <div class="pos-grid">
         
@@ -256,8 +253,25 @@
           </div>
         </div>
 
-        <!-- PANEL REGISTRASI STAFF -->
+        <!-- PANEL PENGATURAN LOGO 58MM & REGISTRASI STAFF -->
         <div class="card">
+          <div class="card-header">
+            <h2>🖼️ Logo Struk Bluetooth 58mm</h2>
+          </div>
+          <div class="box-panel" style="margin-bottom: 16px;">
+            <div class="logo-setup-box">
+              <img id="logo-setting-preview" src="" alt="Preview Logo 58mm" class="logo-setting-img hidden">
+              <div style="flex:1;">
+                <label class="btn-sm btn-outline" style="display:inline-block; cursor:pointer; margin-bottom:6px;">
+                  📁 Pilih Logo (PNG/JPG Hitam-Putih)
+                  <input type="file" id="input-logo-58mm" accept="image/*" hidden>
+                </label>
+                <button type="button" id="btn-hapus-logo-58mm" class="btn-sm btn-danger-outline">Hapus Logo</button>
+                <p class="helper-hint" style="margin-top:4px;">Otomatis dikompres ke lebar 58mm (200px) untuk preview & ESC/POS raster.</p>
+              </div>
+            </div>
+          </div>
+
           <div class="card-header">
             <h2>👤 Registrasi Staff</h2>
           </div>
@@ -282,7 +296,7 @@
             <button type="submit" class="btn-primary btn-block">➕ Daftarkan Staff</button>
           </form>
 
-          <div class="table-responsive" style="margin-top: 16px; max-height: 45vh; overflow-y: auto;">
+          <div class="table-responsive" style="margin-top: 16px; max-height: 36vh; overflow-y: auto;">
             <table class="data-table">
               <thead>
                 <tr>
@@ -324,6 +338,23 @@
       <span>Menu & Staff</span>
     </button>
   </nav>
+
+  <!-- MODAL PRINT PREVIEW 58MM -->
+  <div id="modal-print-preview" class="modal hidden no-print">
+    <div class="modal-content" style="max-width: 340px;">
+      <div class="modal-header">
+        <h3>👁️ Print Preview 58mm</h3>
+        <button type="button" id="btn-close-preview" class="close-btn">&times;</button>
+      </div>
+      <div class="preview-paper-wrap">
+        <div id="preview-paper-58mm" class="preview-paper-58mm"></div>
+      </div>
+      <div class="modal-footer" style="justify-content: space-between; flex-wrap: wrap;">
+        <button type="button" id="btn-preview-browser" class="btn-outline">🖨️ Cetak 58mm</button>
+        <button type="button" id="btn-preview-bt" class="btn-primary">📡 Cetak BT 58mm</button>
+      </div>
+    </div>
+  </div>
 
   <!-- MODAL EDIT MENU -->
   <div id="modal-edit-menu" class="modal hidden no-print">
@@ -449,8 +480,9 @@
   <!-- AREA CETAK THERMAL 58MM -->
   <div id="thermal-receipt" class="print-only">
     <div class="receipt-header">
+      <img id="rec-logo" src="" alt="Logo Bubur Ayam Wak Kaji" class="receipt-logo hidden">
       <h3>BUBUR AYAM WAK KAJI</h3>
-      <p>Porridge Specialized Since 2018</p>
+      <p>Spesialis Bubur Ayam Gurih & Hangat</p>
       <p>================================</p>
     </div>
     <div class="receipt-meta">
@@ -474,6 +506,7 @@
       <p>================================</p>
       <p>Terima Kasih Atas Kunjungan Anda</p>
       <p>Selamat Menikmati!</p>
+      <p>@2026 by Wak Kaji. All Rights Reserved.</p>
     </div>
   </div>
 
