@@ -429,7 +429,7 @@ async function buildEscPosBytes(data) {
   let text = ESC + 'a\x01' + ESC + 'E\x01' + GS + '!\x01';
   text += 'BUBUR AYAM WAK KAJI\n';
   text += GS + '!\x00' + ESC + 'E\x00';
-  text += 'Thermal 58mm Receipt\n================================\n';
+  text += 'Porridge Specialized Since 2018\n================================\n';
   text += ESC + 'a\x00';
   text += `Order ID : #${data.orderId}\nWaktu    : ${data.tanggal} ${data.jam}\nTipe     : ${data.type}\nKasir    : ${data.admin}\n--------------------------------\n`;
 
@@ -447,7 +447,7 @@ async function buildEscPosBytes(data) {
   if (data.bayarNonTunai > 0) text += formatTwoCols(`NON TUNAI (${data.channelNonTunai})`, formatRupiah(data.bayarNonTunai)) + '\n';
   if (data.bayarTunai > 0 || data.bayarNonTunai === 0) text += formatTwoCols('TUNAI', formatRupiah(data.bayarTunai)) + '\n';
   text += formatTwoCols('KEMBALI', formatRupiah(data.kembali)) + '\n';
-  text += ESC + 'a\x01================================\nTerima Kasih\n@2026 by Wak Kaji\n\n\n\n';
+  text += ESC + 'a\x01================================\nTerima Kasih\ncopyright@2026 by Wak Kaji.All Rights Reserved\n\n\n\n';
 
   const initBytes = encoder.encode(ESC + '@');
   const bodyBytes = encoder.encode(text);
