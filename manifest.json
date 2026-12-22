@@ -1,7 +1,7 @@
 {
-  "name": "Kasir Bubur Ayam Wak Kaji 58mm",
-  "short_name": "Wak Kaji 58mm",
-  "description": "Aplikasi Kasir POS & Struk Thermal Bluetooth 58mm Bubur Ayam Wak Kaji",
+  "name": "Kasir Bubur Ayam Wak Kaji",
+  "short_name": "Wak Kaji",
+  "description": "Aplikasi Kasir POS Bubur Ayam Wak Kaji",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#f1f5f9",
