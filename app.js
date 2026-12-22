@@ -1,5 +1,5 @@
 // GANTI DENGAN URL WEB APP GOOGLE APPS SCRIPT ANDA
-const API_URL = 'https://script.google.com/macros/s/AKfycbxmMn5hnnQX5K77C61Lv3ckAN0IWqA3twKfxobo9sDT/dev';
+const API_URL = 'https://script.google.com/macros/s/AKfycbw6JUnvuAMGFkgSzHyfjGoKoyNC6IaMPrWMbMPM5i48NYrbc2le0sxcg0xIzylgnnuUhA/exec';
 
 const STORAGE_KEYS = {
   ADMIN: 'wakkaji_admin',
