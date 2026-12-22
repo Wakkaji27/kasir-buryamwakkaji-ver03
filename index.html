@@ -18,15 +18,15 @@
     </div>
 
     <div class="header-right">
-      <button id="btn-connect-bt" class="bt-btn disconnected" title="Hubungkan Printer Thermal Bluetooth 58mm">
+      <button id="btn-connect-bt" type="button" class="bt-btn disconnected" title="Hubungkan Printer Thermal Bluetooth 58mm">
         <span id="bt-dot" class="bt-dot"></span>
         <span id="bt-label">🖨️ Konek BT 58mm</span>
       </button>
 
       <nav class="nav-tabs desktop-only">
-        <button class="tab-btn active" data-tab="tab-kasir">🛒 Kasir POS</button>
-        <button class="tab-btn" data-tab="tab-riwayat">📋 Riwayat</button>
-        <button class="tab-btn" data-tab="tab-kelola">🔐 Menu & Staff</button>
+        <button type="button" class="tab-btn active" data-tab="tab-kasir">🛒 Kasir POS</button>
+        <button type="button" class="tab-btn" data-tab="tab-riwayat">📋 Riwayat</button>
+        <button type="button" class="tab-btn" data-tab="tab-kelola">🔐 Menu & Staff</button>
       </nav>
     </div>
   </header>
@@ -39,18 +39,18 @@
 
   <!-- MAIN CONTENT -->
   <main class="container no-print">
-    
+
     <!-- TAB 1: KASIR POS -->
     <section id="tab-kasir" class="tab-content active">
       <div class="pos-grid">
-        
+
         <!-- KOLOM KIRI: DAFTAR MENU -->
         <div class="card">
           <div class="card-header">
             <h2>Daftar Menu</h2>
             <div class="header-actions">
-              <button id="btn-quick-add-menu" class="btn-sm btn-primary">+ Menu</button>
-              <button id="btn-refresh-menu" class="btn-sm btn-outline">↻</button>
+              <button id="btn-quick-add-menu" type="button" class="btn-sm btn-primary">+ Menu</button>
+              <button id="btn-refresh-menu" type="button" class="btn-sm btn-outline">↻</button>
             </div>
           </div>
           <input type="text" id="search-menu" class="input-field" placeholder="🔍 Cari menu bubur / sate / minuman...">
@@ -62,8 +62,8 @@
           <div class="card-header">
             <h2>Detail Pesanan</h2>
             <div class="header-actions">
-              <button id="btn-test-print" class="btn-sm btn-outline" title="Preview & Tes Cetak 58mm">🧾 Tes 58mm</button>
-              <button id="btn-clear-cart" class="btn-sm btn-danger-outline">Hapus</button>
+              <button id="btn-test-print" type="button" class="btn-sm btn-outline" title="Preview & Tes Cetak 58mm">🧾 Tes 58mm</button>
+              <button id="btn-clear-cart" type="button" class="btn-sm btn-danger-outline">Hapus</button>
             </div>
           </div>
 
@@ -112,7 +112,7 @@
             </div>
           </div>
 
-          <!-- RINGKASAN SUBTOTAL, DISKON, GRAND TOTAL -->
+          <!-- RINGKASAN -->
           <div class="summary-box">
             <div class="summary-line small">
               <span>Subtotal:</span>
@@ -170,7 +170,7 @@
           </div>
 
           <div class="action-buttons" style="margin-top: 14px;">
-            <button id="btn-simpan-cetak" class="btn-primary btn-block">💾 Simpan & Cetak 58mm</button>
+            <button id="btn-simpan-cetak" type="button" class="btn-primary btn-block">💾 Simpan & Cetak 58mm</button>
           </div>
         </div>
 
@@ -184,7 +184,7 @@
           <h2>Riwayat Transaksi</h2>
           <div class="header-actions">
             <input type="text" id="search-transaksi" class="input-field" placeholder="🔍 Cari ID / Menu...">
-            <button id="btn-refresh-transaksi" class="btn-sm btn-primary">↻</button>
+            <button id="btn-refresh-transaksi" type="button" class="btn-sm btn-primary">↻</button>
           </div>
         </div>
 
@@ -215,12 +215,12 @@
     <!-- TAB 3: KELOLA MENU, LOGO 58MM & REGISTRASI STAFF -->
     <section id="tab-kelola" class="tab-content">
       <div class="pos-grid">
-        
+
         <!-- PANEL KELOLA MENU -->
         <div class="card">
           <div class="card-header">
             <h2>🍲 Kelola & Urutan Menu</h2>
-            <button id="btn-save-menu-order" class="btn-sm btn-success hidden">💾 Simpan Urutan</button>
+            <button id="btn-save-menu-order" type="button" class="btn-sm btn-success hidden">💾 Simpan Urutan</button>
           </div>
 
           <form id="form-tambah-menu" class="box-panel">
@@ -253,7 +253,7 @@
           </div>
         </div>
 
-        <!-- PANEL PENGATURAN LOGO 58MM & REGISTRASI STAFF -->
+        <!-- PANEL LOGO 58MM & REGISTRASI STAFF -->
         <div class="card">
           <div class="card-header">
             <h2>🖼️ Logo Struk Bluetooth 58mm</h2>
@@ -263,11 +263,11 @@
               <img id="logo-setting-preview" src="" alt="Preview Logo 58mm" class="logo-setting-img hidden">
               <div style="flex:1;">
                 <label class="btn-sm btn-outline" style="display:inline-block; cursor:pointer; margin-bottom:6px;">
-                  📁 Pilih Logo (PNG/JPG Hitam-Putih)
+                  📁 Pilih Logo (Bujur Sangkar / PNG)
                   <input type="file" id="input-logo-58mm" accept="image/*" hidden>
                 </label>
                 <button type="button" id="btn-hapus-logo-58mm" class="btn-sm btn-danger-outline">Hapus Logo</button>
-                <p class="helper-hint" style="margin-top:4px;">Otomatis dikompres ke lebar 58mm (200px) untuk preview & ESC/POS raster.</p>
+                <p class="helper-hint" style="margin-top:4px;">Rasio asli dipertahankan (tidak gepeng/stretch) untuk preview & ESC/POS 58mm.</p>
               </div>
             </div>
           </div>
@@ -320,20 +320,20 @@
       <span id="mcb-count">0 Item</span>
       <strong id="mcb-total">Rp 0</strong>
     </div>
-    <button id="btn-jump-cart" class="mcb-btn">Lihat Pesanan ⬇️</button>
+    <button id="btn-jump-cart" type="button" class="mcb-btn">Lihat Pesanan ⬇️</button>
   </div>
 
   <!-- BOTTOM NAVIGATION BAR KHUSUS MOBILE ANDROID -->
   <nav class="bottom-nav no-print">
-    <button class="bnav-btn active" data-tab="tab-kasir">
+    <button type="button" class="bnav-btn active" data-tab="tab-kasir">
       <span class="bnav-icon">🛒</span>
       <span>Kasir</span>
     </button>
-    <button class="bnav-btn" data-tab="tab-riwayat">
+    <button type="button" class="bnav-btn" data-tab="tab-riwayat">
       <span class="bnav-icon">📋</span>
       <span>Riwayat</span>
     </button>
-    <button class="bnav-btn" data-tab="tab-kelola">
+    <button type="button" class="bnav-btn" data-tab="tab-kelola">
       <span class="bnav-icon">🔐</span>
       <span>Menu & Staff</span>
     </button>
@@ -361,7 +361,7 @@
     <div class="modal-content" style="max-width: 400px;">
       <div class="modal-header">
         <h3>✏️ Ubah Nama & Harga Menu</h3>
-        <button id="btn-close-edit-menu" class="close-btn">&times;</button>
+        <button type="button" id="btn-close-edit-menu" class="close-btn">&times;</button>
       </div>
       <form id="form-edit-menu">
         <input type="hidden" id="edit-menu-rowNumber">
@@ -386,7 +386,7 @@
     <div class="modal-content">
       <div class="modal-header">
         <h3>Edit Item Transaksi</h3>
-        <button id="btn-close-modal" class="close-btn">&times;</button>
+        <button type="button" id="btn-close-modal" class="close-btn">&times;</button>
       </div>
       <form id="form-edit">
         <input type="hidden" id="edit-rowNumber">
