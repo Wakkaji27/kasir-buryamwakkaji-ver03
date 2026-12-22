@@ -517,6 +517,18 @@ tr.dragging {
   box-shadow: 0 4px 12px rgba(0,0,0,0.18);
 }
 
+/* Jaga rasio logo tetap bujur sangkar / proporsional (tidak stretch) */
+.preview-paper-58mm .receipt-logo {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 104px;
+  max-height: 104px;
+  margin: 0 auto 6px;
+  object-fit: contain;
+  filter: grayscale(100%) contrast(180%);
+}
+
 /* MOBILE NAVIGATION & FLOATING CART BAR */
 .bottom-nav, .mobile-cart-bar { display: none; }
 
@@ -674,9 +686,12 @@ tr.dragging {
   }
   .receipt-logo {
     display: block;
-    max-width: 38mm;
-    max-height: 18mm;
+    width: auto;
+    height: auto;
+    max-width: 28mm;
+    max-height: 28mm;
     margin: 0 auto 4px;
+    object-fit: contain;
     filter: grayscale(100%) contrast(180%);
   }
   .receipt-header, .receipt-footer { text-align: center; }
