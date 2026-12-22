@@ -392,9 +392,7 @@ body {
   font-weight: 700;
   cursor: pointer;
 }
-.btn-uang-pas:active {
-  background: #bbf7d0;
-}
+.btn-uang-pas:active { background: #bbf7d0; }
 
 /* SUMMARY */
 .summary-box {
@@ -485,16 +483,8 @@ body {
 .data-table th { background: #f8fafc; font-weight: 600; }
 .header-actions { display: flex; gap: 6px; align-items: center; }
 
-tr.dragging {
-  opacity: 0.5;
-  background: #fef3c7;
-}
-.drag-handle {
-  cursor: grab;
-  color: var(--muted);
-  margin-right: 4px;
-  font-size: 1rem;
-}
+tr.dragging { opacity: 0.5; background: #fef3c7; }
+.drag-handle { cursor: grab; color: var(--muted); margin-right: 4px; font-size: 1rem; }
 
 /* PRINT PREVIEW MODAL 58MM */
 .preview-paper-wrap {
@@ -517,13 +507,12 @@ tr.dragging {
   box-shadow: 0 4px 12px rgba(0,0,0,0.18);
 }
 
-/* Jaga rasio logo tetap bujur sangkar / proporsional (tidak stretch) */
 .preview-paper-58mm .receipt-logo {
   display: block;
   width: auto;
   height: auto;
-  max-width: 104px;
-  max-height: 104px;
+  max-width: 96px;
+  max-height: 96px;
   margin: 0 auto 6px;
   object-fit: contain;
   filter: grayscale(100%) contrast(180%);
@@ -533,16 +522,10 @@ tr.dragging {
 .bottom-nav, .mobile-cart-bar { display: none; }
 
 @media (max-width: 850px) {
-  body {
-    padding-bottom: 130px;
-  }
+  body { padding-bottom: 130px; }
   .desktop-only { display: none !important; }
   .pos-grid { grid-template-columns: 1fr; }
-
-  .menu-grid {
-    grid-template-columns: repeat(2, 1fr);
-    max-height: none;
-  }
+  .menu-grid { grid-template-columns: repeat(2, 1fr); max-height: none; }
 
   .bottom-nav {
     display: flex;
@@ -571,13 +554,7 @@ tr.dragging {
     color: var(--muted);
     cursor: pointer;
   }
-
-  .bnav-btn.active {
-    color: var(--primary-dark);
-    background: #fffbeb;
-    border-top: 3px solid var(--primary);
-  }
-
+  .bnav-btn.active { color: var(--primary-dark); background: #fffbeb; border-top: 3px solid var(--primary); }
   .bnav-icon { font-size: 1.2rem; }
 
   .mobile-cart-bar {
@@ -596,11 +573,9 @@ tr.dragging {
     z-index: 190;
   }
   .mobile-cart-bar.hidden { display: none !important; }
-
   .mcb-info { display: flex; flex-direction: column; }
   .mcb-info span { font-size: 0.75rem; opacity: 0.85; }
   .mcb-info strong { font-size: 1rem; color: #fbbf24; }
-
   .mcb-btn {
     background: var(--primary);
     color: white;
@@ -663,16 +638,8 @@ tr.dragging {
 .print-only { display: none; }
 
 @media print {
-  @page {
-    size: 58mm auto;
-    margin: 0;
-  }
-  body {
-    background: white;
-    width: 58mm;
-    margin: 0;
-    padding: 0;
-  }
+  @page { size: 58mm auto; margin: 0; }
+  body { background: white; width: 58mm; margin: 0; padding: 0; }
   .no-print { display: none !important; }
   .print-only {
     display: block !important;
@@ -688,18 +655,15 @@ tr.dragging {
     display: block;
     width: auto;
     height: auto;
-    max-width: 28mm;
-    max-height: 28mm;
+    max-width: 26mm;
+    max-height: 26mm;
     margin: 0 auto 4px;
     object-fit: contain;
     filter: grayscale(100%) contrast(180%);
   }
   .receipt-header, .receipt-footer { text-align: center; }
   .receipt-header h3 { font-size: 13px; font-weight: bold; }
-  .rec-line {
-    display: flex;
-    justify-content: space-between;
-  }
+  .rec-line { display: flex; justify-content: space-between; }
   .rec-item { margin-bottom: 4px; }
   .rec-item-note { font-size: 10px; font-style: italic; }
 }
