@@ -535,7 +535,7 @@ function buildReceiptInnerHTML(data) {
     <div class="receipt-header">
       ${logo ? `<img src="${logo}" alt="Logo" class="receipt-logo">` : ''}
       <h3>BUBUR AYAM WAK KAJI</h3>
-      <p>Thermal 58mm Receipt</p>
+      <p>Porridge Specialized Since 2018</p>
       <p>================================</p>
     </div>
     <div class="receipt-meta">
@@ -558,7 +558,7 @@ function buildReceiptInnerHTML(data) {
     <div class="receipt-footer">
       <p>================================</p>
       <p>Terima Kasih Atas Kunjungan Anda</p>
-      <p>@2026 by Wak Kaji</p>
+      <p>copyright@2026 by Wak Kaji.All Rights Reserved</p>
     </div>
   `;
 }
